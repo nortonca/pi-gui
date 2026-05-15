@@ -21,6 +21,9 @@ export interface SessionTranscriptMessage {
   readonly kind: "message";
   readonly role: SessionTranscriptRole;
   readonly text: string;
+  readonly messageFormat?: "text" | "htmlDocument";
+  readonly interactionState?: unknown;
+  readonly interactionStateUpdatedAt?: string;
   readonly attachments?: readonly SessionTranscriptAttachment[];
   readonly createdAt: string;
   readonly id: string;

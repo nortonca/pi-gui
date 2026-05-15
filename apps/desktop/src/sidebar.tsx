@@ -17,6 +17,7 @@ import type { AppView, SessionRecord, WorkspaceRecord, WorktreeRecord } from "./
 import { ArchiveIcon, ChevronDownIcon, ExtensionIcon, FolderIcon, PlusIcon, RestoreIcon, SettingsIcon, SkillIcon, WorktreeIcon } from "./icons";
 import type { PiDesktopApi } from "./ipc";
 import { formatRelativeTime } from "./string-utils";
+import { SidebarToggleButton } from "./sidebar-toggle-button";
 import type { WorkspaceMenuState } from "./hooks/use-workspace-menu";
 import type { ThreadGroup, ThreadListEntry } from "./thread-groups";
 import type { Dispatch, SetStateAction } from "react";
@@ -37,6 +38,9 @@ interface SidebarProps {
     setSnapshot: Dispatch<SetStateAction<DesktopAppState | null>>,
     action: () => Promise<DesktopAppState>,
   ) => Promise<DesktopAppState>;
+  readonly sidebarToggleShortcutLabel: string;
+  readonly onToggleSidebar: () => void;
+  readonly onOpenWorkspacePicker: () => void;
   readonly onNewThread: () => void;
   readonly onSetActiveView: (view: AppView) => void;
   readonly onOpenSkills: (workspaceId?: string) => void;
@@ -59,6 +63,9 @@ export function Sidebar(props: SidebarProps) {
     api,
     setSnapshot,
     updateSnapshot,
+    sidebarToggleShortcutLabel,
+    onToggleSidebar,
+    onOpenWorkspacePicker,
     onNewThread,
     onSetActiveView,
     onOpenSkills,
@@ -119,6 +126,14 @@ export function Sidebar(props: SidebarProps) {
 
   return (
     <aside className="sidebar">
+      <div className="sidebar__titlebar">
+        <div className="sidebar__titlebar-spacer" aria-hidden="true" />
+        <SidebarToggleButton
+          collapsed={false}
+          shortcutLabel={sidebarToggleShortcutLabel}
+          onToggle={onToggleSidebar}
+        />
+      </div>
       <div className="sidebar__top">
         <button
           className="sidebar__new"
@@ -174,9 +189,7 @@ export function Sidebar(props: SidebarProps) {
               aria-label="Open folder"
               className="icon-button"
               type="button"
-              onClick={() => {
-                void updateSnapshot(api, setSnapshot, () => api.pickWorkspace());
-              }}
+              onClick={onOpenWorkspacePicker}
             >
               <FolderIcon />
             </button>
@@ -190,9 +203,7 @@ export function Sidebar(props: SidebarProps) {
             <button
               className="button button--primary"
               type="button"
-              onClick={() => {
-                void updateSnapshot(api, setSnapshot, () => api.pickWorkspace());
-              }}
+              onClick={onOpenWorkspacePicker}
             >
               Open first folder
             </button>

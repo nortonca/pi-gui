@@ -27,6 +27,7 @@ export async function bootstrapRuntimeHome(runtimeDir: string): Promise<void> {
   await mkdir(runtimeDir, { recursive: true });
   await Promise.all(RUNTIME_DIRECTORIES.map((directory) => mkdir(join(runtimeDir, directory), { recursive: true })));
   await writeJsonIfMissing(join(runtimeDir, "auth.json"), {});
+  await seedOpenAiAuthFromEnv(join(runtimeDir, "auth.json"));
   await writeJsonIfMissing(join(runtimeDir, "settings.json"), {
     defaultThinkingLevel: "medium",
     enableSkillCommands: true,
@@ -90,6 +91,43 @@ async function writeJsonIfMissing(filePath: string, value: unknown): Promise<voi
     }
     await writeFile(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
   }
+}
+
+async function seedOpenAiAuthFromEnv(authFilePath: string): Promise<void> {
+  const apiKey = process.env.PI_APP_OPENAI_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim();
+  if (!apiKey) {
+    return;
+  }
+
+  const auth = await readJsonRecord(authFilePath);
+  const currentOpenAi = readJsonRecordValue(auth.openai);
+  if (currentOpenAi.type === "api_key" && currentOpenAi.key === apiKey) {
+    return;
+  }
+
+  auth.openai = {
+    ...currentOpenAi,
+    type: "api_key",
+    key: apiKey,
+  };
+  await writeFile(authFilePath, `${JSON.stringify(auth, null, 2)}\n`, "utf8");
+}
+
+async function readJsonRecord(filePath: string): Promise<Record<string, unknown>> {
+  try {
+    const source = await readFile(filePath, "utf8");
+    const parsed = JSON.parse(source) as unknown;
+    return readJsonRecordValue(parsed);
+  } catch (error) {
+    if (isMissingPathError(error)) {
+      return {};
+    }
+    throw error;
+  }
+}
+
+function readJsonRecordValue(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? { ...value } : {};
 }
 
 async function pathExists(filePath: string): Promise<boolean> {

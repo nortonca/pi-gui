@@ -71,6 +71,7 @@ import {
 } from "./session-supervisor-utils.js";
 import type { SessionTranscriptMessage } from "./transcript.js";
 import { createAgentSessionRuntimeWithNpmFallback } from "./npm-package-fallback.js";
+import { appendHtmlMessageSystemInstruction, type HtmlMessageCreateAgentSessionOptions } from "./html-message-instructions.js";
 
 export interface PiSdkDriverOptions {
   readonly catalogFilePath?: string;
@@ -297,10 +298,13 @@ export class SessionSupervisor {
     const initialModel = options?.initialModel
       ? this.resolveModel(options.initialModel.provider, options.initialModel.modelId)
       : undefined;
-    const createOptions: CreateAgentSessionOptions = {
+    const createOptions: HtmlMessageCreateAgentSessionOptions = {
       cwd: workspace.path,
       sessionManager: SessionManager.create(workspace.path),
       ...(this.modelRegistry ? { modelRegistry: this.modelRegistry } : {}),
+      resourceLoaderOptions: {
+        appendSystemPromptOverride: appendHtmlMessageSystemInstruction,
+      },
     };
     if (initialModel) {
       createOptions.model = initialModel;
@@ -648,11 +652,15 @@ export class SessionSupervisor {
       throw new Error(`Session ${key} cannot be reopened because no session file is tracked.`);
     }
 
-    const runtime = await this.createAgentSessionRuntimeImpl({
+    const reopenOptions: HtmlMessageCreateAgentSessionOptions = {
       cwd: workspace.path,
       sessionManager: SessionManager.open(sessionFile),
       ...(this.modelRegistry ? { modelRegistry: this.modelRegistry } : {}),
-    });
+      resourceLoaderOptions: {
+        appendSystemPromptOverride: appendHtmlMessageSystemInstruction,
+      },
+    };
+    const runtime = await this.createAgentSessionRuntimeImpl(reopenOptions);
     const session = runtime.session;
 
     const record = existing ?? this.createRecord(workspaceToRef(workspace), runtime, sessionEntry.title);

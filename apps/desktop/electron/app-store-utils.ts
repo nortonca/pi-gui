@@ -12,8 +12,6 @@ import type {
   WorkspaceSessionTarget,
 } from "../src/desktop-state";
 
-export const LEGACY_TRANSCRIPT_HISTORY_LIMIT = 180;
-
 export function mapToRecord<V>(map: Map<string, V>): Record<string, V> {
   return Object.fromEntries(map.entries());
 }
@@ -276,10 +274,11 @@ export function makeTranscriptMessageWithAttachments(
 }
 
 export function cloneTranscriptMessage(message: TranscriptMessage): TranscriptMessage {
-  if (message.kind === "message" && message.attachments) {
+  if (message.kind === "message") {
     return {
       ...message,
-      attachments: message.attachments.map((attachment) => ({ ...attachment })),
+      ...(message.attachments ? { attachments: message.attachments.map((attachment) => ({ ...attachment })) } : {}),
+      ...(message.interactionState !== undefined ? { interactionState: structuredClone(message.interactionState) } : {}),
     };
   }
   return { ...message };
@@ -314,11 +313,12 @@ export function toSessionAttachments(
 
 export function toSessionQueuedMessages(
   messages: readonly QueuedComposerMessage[],
+  transformText: (text: string) => string = (text) => text,
 ): SessionQueuedMessage[] {
   return messages.map((message) => ({
     id: message.id,
     mode: message.mode,
-    text: message.text,
+    text: transformText(message.text),
     ...(message.attachments.length > 0
       ? {
           attachments: toSessionAttachments(message.attachments),
@@ -343,7 +343,7 @@ export function mergeQueuedComposerMessages(
     return {
       id: message.id,
       mode: message.mode,
-      text: message.text,
+      text: unwrapHtmlMessagePrompt(message.text),
       attachments: mergeQueuedComposerAttachments(existing?.attachments, message.attachments, message.id),
       createdAt: message.createdAt,
       updatedAt: message.updatedAt,
@@ -523,7 +523,7 @@ export function previewFromTranscript(transcript: readonly TranscriptMessage[]):
       continue;
     }
     if (item.kind === "message" && item.role === "assistant") {
-      return item.text;
+      return previewTextForMessage(item.text, item.messageFormat);
     }
   }
 
@@ -533,13 +533,59 @@ export function previewFromTranscript(transcript: readonly TranscriptMessage[]):
       continue;
     }
     if (item.kind === "message") {
-      return item.text;
+      return previewTextForMessage(item.text, item.messageFormat);
     }
     if (item.kind === "tool" || item.kind === "activity") {
       return item.label;
     }
   }
   return undefined;
+}
+
+export const HTML_MESSAGE_PROMPT_CONTEXT_START = "<html_message_context>";
+export const HTML_MESSAGE_PROMPT_CONTEXT_END = "</html_message_context>";
+
+export function unwrapHtmlMessagePrompt(text: string): string {
+  const index = text.indexOf(HTML_MESSAGE_PROMPT_CONTEXT_START);
+  return (index >= 0 ? text.slice(0, index) : text).trim();
+}
+
+function previewTextForMessage(text: string, format: "text" | "htmlDocument" | undefined): string | undefined {
+  if (format !== "htmlDocument") {
+    return text;
+  }
+  const title = extractFirstHtmlText(text, "title");
+  if (title) {
+    return title;
+  }
+  const heading = extractFirstHtmlText(text, "h1") ?? extractFirstHtmlText(text, "h2") ?? extractFirstHtmlText(text, "h3");
+  if (heading) {
+    return heading;
+  }
+  const body = extractFirstHtmlText(text, "body");
+  const stripped = (body ?? text)
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ")
+    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, "\"")
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+  return /^(?:<!doctype html>)?$/i.test(stripped) ? undefined : stripped;
+}
+
+function extractFirstHtmlText(text: string, tagName: string): string | undefined {
+  const pattern = new RegExp(`<${tagName}\\b[^>]*>([\\s\\S]*?)<\\/${tagName}>`, "i");
+  const match = text.match(pattern);
+  const value = match?.[1]
+    ?.replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return value || undefined;
 }
 
 export function formatElapsedDuration(startedAt: string, endedAt: string): string {

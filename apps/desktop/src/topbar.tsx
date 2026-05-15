@@ -1,8 +1,9 @@
-import type { MouseEvent as ReactMouseEvent, Dispatch, SetStateAction } from "react";
-import type { AppView, DesktopAppState, SessionRecord, WorkspaceRecord, WorktreeRecord } from "./desktop-state";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import type { AppView, SessionRecord, WorkspaceRecord, WorktreeRecord } from "./desktop-state";
 import { DiffIcon, FolderIcon, TerminalIcon } from "./icons";
 import { getDesktopShortcutLabel, type PiDesktopApi } from "./ipc";
 import type { WorkspaceMenuState } from "./hooks/use-workspace-menu";
+import { SidebarToggleButton } from "./sidebar-toggle-button";
 
 interface TopbarProps {
   readonly activeView: AppView;
@@ -14,13 +15,11 @@ interface TopbarProps {
   readonly activeWorktrees: readonly WorktreeRecord[];
   readonly workspaces: readonly WorkspaceRecord[];
   readonly wsMenu: WorkspaceMenuState;
+  readonly sidebarCollapsed: boolean;
+  readonly sidebarToggleShortcutLabel: string;
+  readonly onToggleSidebar: () => void;
+  readonly onOpenWorkspacePicker: () => void;
   readonly api: PiDesktopApi;
-  readonly setSnapshot: Dispatch<SetStateAction<DesktopAppState | null>>;
-  readonly updateSnapshot: (
-    api: PiDesktopApi,
-    setSnapshot: Dispatch<SetStateAction<DesktopAppState | null>>,
-    action: () => Promise<DesktopAppState>,
-  ) => Promise<DesktopAppState>;
   readonly terminalAvailable: boolean;
   readonly terminalVisible: boolean;
   readonly onToggleTerminal: () => void;
@@ -39,9 +38,11 @@ export function Topbar(props: TopbarProps) {
     activeWorktrees,
     workspaces,
     wsMenu,
+    sidebarCollapsed,
+    sidebarToggleShortcutLabel,
+    onToggleSidebar,
+    onOpenWorkspacePicker,
     api,
-    setSnapshot,
-    updateSnapshot,
     terminalAvailable,
     terminalVisible,
     onToggleTerminal,
@@ -66,71 +67,84 @@ export function Topbar(props: TopbarProps) {
 
   return (
     <header className="topbar" data-testid="topbar" onDoubleClick={handleDoubleClick}>
-      <div className="topbar__title">
-        <span className="topbar__label">[workspace]</span>
-        <span className="topbar__workspace">
-          {rootWorkspace ? rootWorkspace.name : "Open a folder to begin"}
-        </span>
-        {selectedWorkspace && activeView === "threads" ? (
-          <>
-            <span className="topbar__separator">/</span>
-            <div className="environment-picker" ref={wsMenu.environmentMenuRef}>
-              <button
-                aria-expanded={wsMenu.environmentMenuOpen}
-                aria-haspopup="menu"
-                className="environment-picker__button"
-                type="button"
-                onClick={() => wsMenu.setEnvironmentMenuOpen((current) => !current)}
-              >
-                {selectedWorkspace.kind === "worktree" ? selectedWorktree?.name ?? selectedWorkspace.name : "Local"}
-              </button>
-              {wsMenu.environmentMenuOpen && rootWorkspace ? (
-                <div className="workspace-menu environment-picker__menu">
-                  <button
-                    className="workspace-menu__item"
-                    type="button"
-                    onClick={() => wsMenu.selectWorkspace(rootWorkspace.id)}
-                  >
-                    Local
-                  </button>
-                  {activeWorktrees.map((worktree) => {
-                    const linkedWorkspace = workspaces.find(
-                      (workspace) => workspace.id === worktree.linkedWorkspaceId,
-                    );
-                    const worktreeSelectable = Boolean(linkedWorkspace) && worktree.status === "ready";
-                    return (
-                      <button
-                        className="workspace-menu__item"
-                        key={worktree.id}
-                        type="button"
-                        disabled={!worktreeSelectable}
-                        onClick={() => {
-                          if (worktreeSelectable && linkedWorkspace) {
-                            wsMenu.selectWorkspace(linkedWorkspace.id);
-                          }
-                        }}
-                      >
-                        {worktree.name}
-                        {!worktreeSelectable ? ` (${worktree.status !== "ready" ? worktree.status : "unavailable"})` : ""}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-            </div>
-          </>
+      <div className="topbar__left">
+        <div className="topbar__traffic-gutter" aria-hidden="true" />
+        {sidebarCollapsed ? (
+          <SidebarToggleButton
+            collapsed={true}
+            shortcutLabel={sidebarToggleShortcutLabel}
+            onToggle={onToggleSidebar}
+          />
         ) : null}
-        {selectedWorkspace && activeView === "threads" && selectedSession ? (
-          <>
-            <span className="topbar__separator">/</span>
-            <span className="topbar__session">{selectedSessionTitle ?? selectedSession.title}</span>
-          </>
-        ) : activeView === "new-thread" && rootWorkspace ? (
-          <>
-            <span className="topbar__separator">/</span>
-            <span className="topbar__session">New thread</span>
-          </>
-        ) : null}
+      </div>
+
+      <div className="topbar__center">
+        <div className="topbar__title">
+          <span className="topbar__label">[workspace]</span>
+          <span className="topbar__workspace">
+            {rootWorkspace ? rootWorkspace.name : "Open a folder to begin"}
+          </span>
+          {selectedWorkspace && activeView === "threads" ? (
+            <>
+              <span className="topbar__separator">/</span>
+              <div className="environment-picker" ref={wsMenu.environmentMenuRef}>
+                <button
+                  aria-expanded={wsMenu.environmentMenuOpen}
+                  aria-haspopup="menu"
+                  className="environment-picker__button"
+                  type="button"
+                  onClick={() => wsMenu.setEnvironmentMenuOpen((current) => !current)}
+                >
+                  {selectedWorkspace.kind === "worktree" ? selectedWorktree?.name ?? selectedWorkspace.name : "Local"}
+                </button>
+                {wsMenu.environmentMenuOpen && rootWorkspace ? (
+                  <div className="workspace-menu environment-picker__menu">
+                    <button
+                      className="workspace-menu__item"
+                      type="button"
+                      onClick={() => wsMenu.selectWorkspace(rootWorkspace.id)}
+                    >
+                      Local
+                    </button>
+                    {activeWorktrees.map((worktree) => {
+                      const linkedWorkspace = workspaces.find(
+                        (workspace) => workspace.id === worktree.linkedWorkspaceId,
+                      );
+                      const worktreeSelectable = Boolean(linkedWorkspace) && worktree.status === "ready";
+                      return (
+                        <button
+                          className="workspace-menu__item"
+                          key={worktree.id}
+                          type="button"
+                          disabled={!worktreeSelectable}
+                          onClick={() => {
+                            if (worktreeSelectable && linkedWorkspace) {
+                              wsMenu.selectWorkspace(linkedWorkspace.id);
+                            }
+                          }}
+                        >
+                          {worktree.name}
+                          {!worktreeSelectable ? ` (${worktree.status !== "ready" ? worktree.status : "unavailable"})` : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+          {selectedWorkspace && activeView === "threads" && selectedSession ? (
+            <>
+              <span className="topbar__separator">/</span>
+              <span className="topbar__session">{selectedSessionTitle ?? selectedSession.title}</span>
+            </>
+          ) : activeView === "new-thread" && rootWorkspace ? (
+            <>
+              <span className="topbar__separator">/</span>
+              <span className="topbar__session">New thread</span>
+            </>
+          ) : null}
+        </div>
       </div>
 
       <div className="topbar__actions" aria-label="[status] controls">
@@ -168,9 +182,7 @@ export function Topbar(props: TopbarProps) {
           aria-label="Add folder"
           className="icon-button topbar__icon"
           type="button"
-          onClick={() => {
-            void updateSnapshot(api, setSnapshot, () => api.pickWorkspace());
-          }}
+          onClick={onOpenWorkspacePicker}
         >
           <FolderIcon />
         </button>

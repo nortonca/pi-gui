@@ -29,7 +29,6 @@ export interface PersistedUiState {
 
 export interface LegacyPersistedUiState extends PersistedUiState {
   readonly composerAttachmentsBySession?: Record<string, readonly unknown[]>;
-  readonly transcripts?: Record<string, readonly unknown[]>;
 }
 
 export async function readPersistedUiState(uiStateFilePath: string): Promise<LegacyPersistedUiState> {
@@ -73,7 +72,6 @@ export async function readPersistedUiState(uiStateFilePath: string): Promise<Leg
       appGlobalModelSettings: toPersistedModelSettingsSnapshot(parsed.appGlobalModelSettings),
       sidebarCollapsed: parsed.sidebarCollapsed === true,
       composerAttachmentsBySession: parsed.composerAttachmentsBySession,
-      transcripts: parsed.transcripts,
     };
   } catch {
     return {};

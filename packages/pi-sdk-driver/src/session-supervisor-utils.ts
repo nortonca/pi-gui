@@ -245,6 +245,7 @@ export function transcriptFromMessages(messages: readonly unknown[], fallbackTim
       id: typeof message.id === "string" ? message.id : `${role}-${index}`,
       role,
       text,
+      ...(role === "assistant" ? { messageFormat: "htmlDocument" as const } : {}),
       ...(attachments.length > 0 ? { attachments } : {}),
       createdAt: typeof message.createdAt === "string" ? message.createdAt : fallbackTimestamp,
     });

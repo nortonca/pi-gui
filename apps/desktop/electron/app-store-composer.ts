@@ -12,6 +12,8 @@ import {
 } from "../src/composer-commands";
 import { appendQueuedUserMessage, appendUserMessage, clearActiveAssistantMessage } from "./app-store-timeline";
 import {
+  HTML_MESSAGE_PROMPT_CONTEXT_END,
+  HTML_MESSAGE_PROMPT_CONTEXT_START,
   cloneComposerAttachments,
   makeActivityItem,
   previewFromTranscript,
@@ -20,6 +22,15 @@ import {
   toTranscriptAttachments,
 } from "./app-store-utils";
 import type { AppStoreInternals } from "./app-store-internals";
+
+const HTML_MESSAGE_TURN_INSTRUCTION = [
+  "Use the HTML message contract for the assistant response.",
+  "Return exactly one complete standalone HTML document as the assistant message body.",
+  "Do not return Markdown, code fences, plain text, or explanations outside the HTML document.",
+  "Use Tailwind CSS, DaisyUI, HTMX, Alpine.js, and Lucide Icons via CDN when they help the message.",
+  "Use Chart.js via CDN only when charts are useful.",
+  "Reflect the provided interaction state when it is relevant.",
+].join(" ");
 
 /* ── Public methods ─────────────────────────────────────── */
 
@@ -199,7 +210,10 @@ export async function removeQueuedComposerMessage(
     await store.persistComposerAttachments(key, editState.restoreAttachments);
   }
 
-  await store.driver.replaceQueuedMessages(sessionRef, toSessionQueuedMessages(next));
+  await store.driver.replaceQueuedMessages(
+    sessionRef,
+    toSessionQueuedMessages(next, (messageText) => buildHtmlMessagePrompt(store, sessionRef, messageText)),
+  );
   return store.refreshState({
     ...(editState?.messageId === messageId
       ? {
@@ -234,7 +248,9 @@ export async function steerQueuedComposerMessage(
     updatedAt: new Date().toISOString(),
   };
   const next = current.map((message) => (message.id === messageId ? steeredMessage : message));
-  const nextSessionQueuedMessages = toSessionQueuedMessages(next);
+  const nextSessionQueuedMessages = toSessionQueuedMessages(next, (messageText) =>
+    buildHtmlMessagePrompt(store, sessionRef, messageText),
+  );
   const optimisticSteerMessage = nextSessionQueuedMessages.find((message) => message.id === messageId);
 
   if (optimisticSteerMessage) {
@@ -344,7 +360,9 @@ export async function submitComposer(
       store.sessionState.composerAttachmentsBySession.delete(key);
       store.setQueuedComposerEditState(sessionRef, undefined);
       await store.persistComposerAttachments(key, []);
-      const nextSessionQueuedMessages = toSessionQueuedMessages(nextQueuedMessages);
+      const nextSessionQueuedMessages = toSessionQueuedMessages(nextQueuedMessages, (messageText) =>
+        buildHtmlMessagePrompt(store, sessionRef, messageText),
+      );
       optimisticSteerMessage = deliverAs === "steer"
         ? nextSessionQueuedMessages.find((message) => message.id === nextMessage.id)
         : undefined;
@@ -360,7 +378,9 @@ export async function submitComposer(
       });
     }
 
-    await sendMessageToSession(store, sessionRef, text, attachments);
+    await sendMessageToSession(store, sessionRef, text, attachments, {
+      htmlMessagePrompt: !resolvedRuntimeSlashCommand,
+    });
     const runtimeCommandOutcome = resolvedRuntimeSlashCommand
       ? store.finishRuntimeCommandExecution(sessionRef)
       : undefined;
@@ -453,10 +473,12 @@ export async function sendMessageToSession(
   attachments: readonly ComposerAttachment[],
   options: {
     readonly rollbackOptimisticMessageOnError?: boolean;
+    readonly htmlMessagePrompt?: boolean;
   } = {},
 ): Promise<void> {
   const key = sessionKey(sessionRef);
   const rollbackOptimisticMessageOnError = options.rollbackOptimisticMessageOnError ?? true;
+  const htmlMessagePrompt = options.htmlMessagePrompt ?? true;
   if (!store.sessionState.loadedTranscriptKeys.has(key)) {
     await store.ensureSessionReady(sessionRef);
   }
@@ -478,7 +500,7 @@ export async function sendMessageToSession(
   await store.persistComposerAttachments(key, []);
   try {
     await store.driver.sendUserMessage(sessionRef, {
-      text,
+      text: htmlMessagePrompt ? buildHtmlMessagePrompt(store, sessionRef, text) : text,
       attachments: toSessionAttachments(attachments),
     });
   } catch (error) {
@@ -490,6 +512,50 @@ export async function sendMessageToSession(
     }
     throw error;
   }
+}
+
+function buildHtmlMessagePrompt(store: AppStoreInternals, sessionRef: SessionRef, userText: string): string {
+  const context = latestHtmlMessageContext(store, sessionRef);
+  return [
+    userText,
+    "",
+    HTML_MESSAGE_PROMPT_CONTEXT_START,
+    JSON.stringify(
+      {
+        instruction: HTML_MESSAGE_TURN_INSTRUCTION,
+        latestInteractionState: context,
+      },
+      null,
+      2,
+    ),
+    HTML_MESSAGE_PROMPT_CONTEXT_END,
+  ].join("\n");
+}
+
+function latestHtmlMessageContext(store: AppStoreInternals, sessionRef: SessionRef):
+  | {
+      readonly messageId: string;
+      readonly interactionState: unknown;
+      readonly interactionStateUpdatedAt?: string;
+    }
+  | undefined {
+  const transcript = store.sessionState.transcriptCache.get(sessionKey(sessionRef)) ?? [];
+  for (let index = transcript.length - 1; index >= 0; index -= 1) {
+    const item = transcript[index];
+    if (
+      item?.kind === "message" &&
+      item.role === "assistant" &&
+      item.messageFormat === "htmlDocument" &&
+      item.interactionState !== undefined
+    ) {
+      return {
+        messageId: item.id,
+        interactionState: item.interactionState,
+        ...(item.interactionStateUpdatedAt ? { interactionStateUpdatedAt: item.interactionStateUpdatedAt } : {}),
+      };
+    }
+  }
+  return undefined;
 }
 
 function buildQueuedComposerMessage(options: {

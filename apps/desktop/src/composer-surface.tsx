@@ -1,5 +1,5 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import type { ComposerAttachment } from "./desktop-state";
+import type { ComposerAttachment, MentionOption } from "./desktop-state";
 import type {
   ComposerSlashCommand,
   ComposerSlashCommandSection,
@@ -41,9 +41,9 @@ interface ComposerSurfaceProps {
   readonly onSelectSlashCommand: (command: ComposerSlashCommand) => void;
   readonly onSelectSlashOption: (option: ComposerSlashOption) => void;
   readonly showMentionMenu: boolean;
-  readonly mentionOptions: readonly string[];
+  readonly mentionOptions: readonly MentionOption[];
   readonly selectedMentionIndex: number;
-  readonly onSelectMention: (filePath: string) => void;
+  readonly onSelectMention: (option: MentionOption) => void;
   readonly textareaLabel: string;
   readonly textareaTestId: string;
   readonly textareaPlaceholder: string;
@@ -226,19 +226,24 @@ export function ComposerSurface({
         {showMentionMenu ? (
           <div className="composer__menus">
             <div className="mention-menu" data-testid="mention-menu" onWheel={(event) => event.stopPropagation()}>
-              {mentionOptions.map((filePath, index) => {
+              {mentionOptions.map((option, index) => {
+                const filePath = option.filePath;
                 const lastSlash = filePath.lastIndexOf("/");
                 const dirPart = lastSlash >= 0 ? filePath.slice(0, lastSlash + 1) : "";
                 const namePart = lastSlash >= 0 ? filePath.slice(lastSlash + 1) : filePath;
                 return (
                   <button
                     className={`mention-menu__item ${index === selectedMentionIndex ? "mention-menu__item--active" : ""}`}
-                    key={filePath}
+                    key={`${option.kind}:${filePath}`}
                     type="button"
-                    onClick={() => onSelectMention(filePath)}
+                    onClick={() => onSelectMention(option)}
                   >
-                    {dirPart ? <span className="mention-menu__dirname">{dirPart}</span> : null}
-                    <span className="mention-menu__filename">{namePart}</span>
+                    {option.kind === "new" ? (
+                      <span className="mention-menu__dirname">Create/reference </span>
+                    ) : dirPart ? (
+                      <span className="mention-menu__dirname">{dirPart}</span>
+                    ) : null}
+                    <span className="mention-menu__filename">{option.kind === "new" ? filePath : namePart}</span>
                   </button>
                 );
               })}
@@ -274,9 +279,6 @@ export function ComposerSurface({
                             <span className="slash-menu__line">
                               <span className="slash-menu__title">{command.title}</span>
                               {command.sourceLabel ? <span className="slash-menu__skill-badge">{command.sourceLabel}</span> : null}
-                              {command.compatibility?.status === "terminal-only" ? (
-                                <span className="slash-menu__skill-badge slash-menu__skill-badge--warning">Terminal-only</span>
-                              ) : null}
                             </span>
                             <span className="slash-menu__description">{command.description}</span>
                             <span className="slash-menu__meta">

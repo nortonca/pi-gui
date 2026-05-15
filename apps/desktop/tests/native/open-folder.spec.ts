@@ -1,4 +1,5 @@
-import { basename } from "node:path";
+import { access } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { expect, test } from "@playwright/test";
 import {
   createNamedThread,
@@ -42,6 +43,36 @@ test("opens the native folder picker from the empty state button and adds the se
       .toBe(workspacePath);
 
     await expect(window.getByTestId("workspace-list")).toContainText(basename(workspacePath));
+    await expectNewThreadWorkspace(window, workspacePath);
+  } finally {
+    await harness.close();
+  }
+});
+
+test("creates a missing selected workspace folder before adding it", async () => {
+  test.setTimeout(60_000);
+  const userDataDir = await makeUserDataDir();
+  const parentPath = await makeWorkspace("native-create-folder-parent");
+  const workspacePath = join(parentPath, "created-workspace");
+  await expect(access(workspacePath).then(() => true).catch(() => false)).resolves.toBe(false);
+  const harness = await launchDesktop(userDataDir, { testMode: "foreground" });
+
+  try {
+    const window = await harness.firstWindow();
+    await expect(window.getByTestId("empty-state")).toBeVisible();
+    await harness.focusWindow();
+
+    await stubNextOpenDialog(harness, [workspacePath]);
+    await window.getByRole("button", { name: "Open first folder" }).click();
+
+    await expect(access(workspacePath).then(() => true).catch(() => false)).resolves.toBe(true);
+    await expect
+      .poll(async () => {
+        const state = await getDesktopState(window);
+        const selectedWorkspace = state.workspaces.find((workspace) => workspace.id === state.selectedWorkspaceId);
+        return selectedWorkspace?.path ?? null;
+      }, { timeout: 20_000 })
+      .toBe(workspacePath);
     await expectNewThreadWorkspace(window, workspacePath);
   } finally {
     await harness.close();

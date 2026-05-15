@@ -7,10 +7,11 @@ interface SidebarToggleButtonProps {
 }
 
 export function SidebarToggleButton({ collapsed, shortcutLabel, onToggle }: SidebarToggleButtonProps) {
+  const label = collapsed ? "Open sidebar" : "Close sidebar";
   return (
-    <div className="shortcut-tooltip-wrap sidebar-toggle">
+    <div className={`shortcut-tooltip-wrap sidebar-toggle ${collapsed ? "sidebar-toggle--collapsed" : ""}`}>
       <button
-        aria-label="Toggle sidebar"
+        aria-label={label}
         aria-pressed={!collapsed}
         className="icon-button sidebar-toggle__button"
         data-testid="sidebar-toggle"
@@ -20,7 +21,7 @@ export function SidebarToggleButton({ collapsed, shortcutLabel, onToggle }: Side
         <SidebarToggleIcon />
       </button>
       <span className="shortcut-tooltip sidebar-toggle__tooltip" role="tooltip">
-        <span>Toggle sidebar</span>
+        <span>{label}</span>
         <kbd>{shortcutLabel}</kbd>
       </span>
     </div>

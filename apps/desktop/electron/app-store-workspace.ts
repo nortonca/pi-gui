@@ -1,4 +1,5 @@
 import { sessionKey } from "@pi-gui/pi-sdk-driver";
+import { mkdir } from "node:fs/promises";
 import type { CreateSessionInput, DesktopAppState, WorkspaceSessionTarget } from "../src/desktop-state";
 import { toSessionRef } from "./app-store-utils";
 import type { AppStoreInternals, RefreshStateOptions } from "./app-store-internals";
@@ -37,6 +38,7 @@ export async function addWorkspace(store: AppStoreInternals, path: string): Prom
   }
 
   return store.withErrorHandling(async () => {
+    await mkdir(normalizedPath, { recursive: true });
     const synced = await store.driver.syncWorkspace(normalizedPath);
     const firstSession = synced.sessions[0];
     if (firstSession) {

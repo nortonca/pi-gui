@@ -483,7 +483,6 @@ function buildSlashSearchAliases(command: ComposerSlashCommand): readonly string
     command.command.replace(/^\/+/, "").toLowerCase(),
     command.title.toLowerCase(),
     command.sourceLabel?.toLowerCase() ?? "",
-    command.compatibility?.status === "terminal-only" ? "terminal-only" : "",
   ]);
 
   if (command.runtimeCommand) {

@@ -266,7 +266,6 @@ function ExtensionCompatibilitySection({
   readonly compatibilityRecords: readonly ExtensionCommandCompatibilityRecord[];
 }) {
   const supported = compatibilityRecords.filter((record) => record.status === "supported");
-  const terminalOnly = compatibilityRecords.filter((record) => record.status === "terminal-only");
   const unknown = commands.filter((commandName) =>
     compatibilityRecords.every(
       (record) => record.commandName !== commandName && !record.commandName.startsWith(`${commandName}:`),
@@ -284,11 +283,6 @@ function ExtensionCompatibilitySection({
           {supported.map((record) => (
             <span className="slash-menu__skill-badge" key={`supported:${record.commandName}`}>
               {record.commandName} · GUI-compatible
-            </span>
-          ))}
-          {terminalOnly.map((record) => (
-            <span className="slash-menu__skill-badge slash-menu__skill-badge--warning" key={`terminal:${record.commandName}`}>
-              {record.commandName} · Terminal-only
             </span>
           ))}
           {unknown.map((commandName) => (

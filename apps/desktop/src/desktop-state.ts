@@ -73,6 +73,25 @@ export interface SelectedTranscriptRecord {
   readonly transcript: readonly TranscriptMessage[];
 }
 
+export interface HtmlMessageStateUpdate {
+  readonly workspaceId: string;
+  readonly sessionId: string;
+  readonly messageId: string;
+  readonly state: unknown;
+}
+
+export interface ExistingMentionOption {
+  readonly kind: "existing";
+  readonly filePath: string;
+}
+
+export interface NewMentionOption {
+  readonly kind: "new";
+  readonly filePath: string;
+}
+
+export type MentionOption = ExistingMentionOption | NewMentionOption;
+
 export interface WorktreeRecord {
   readonly id: string;
   readonly rootWorkspaceId: string;

@@ -1,6 +1,6 @@
 import { type ClipboardEvent, type Dispatch, type DragEvent, type KeyboardEvent, type RefObject, type SetStateAction } from "react";
 import type { RuntimeSnapshot } from "@pi-gui/session-driver/runtime-types";
-import type { ComposerAttachment, QueuedComposerMessage, SessionRecord } from "./desktop-state";
+import type { ComposerAttachment, MentionOption, QueuedComposerMessage, SessionRecord } from "./desktop-state";
 import { ArrowUpIcon, PlusIcon, StopSquareIcon } from "./icons";
 import type {
   ComposerSlashCommand,
@@ -55,9 +55,9 @@ interface ComposerPanelProps {
   readonly onOpenModelSettings: (section: ModelOnboardingSettingsSection) => void;
   readonly onSubmit: () => void;
   readonly showMentionMenu: boolean;
-  readonly mentionOptions: readonly string[];
+  readonly mentionOptions: readonly MentionOption[];
   readonly selectedMentionIndex: number;
-  readonly onSelectMention: (filePath: string) => void;
+  readonly onSelectMention: (option: MentionOption) => void;
   readonly extensionDock?: ExtensionDockModel;
   readonly extensionDockExpanded: boolean;
   readonly onToggleExtensionDock: () => void;

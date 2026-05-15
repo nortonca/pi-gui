@@ -11,13 +11,20 @@ import {
   type MessageBoxOptions,
 } from "electron";
 import { randomUUID } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { DesktopAppStore } from "./app-store";
 import { getChangedFiles, getFileDiff, stageFile } from "./app-store-diff";
 import { listWorkspaceFiles } from "./app-store-files";
+import {
+  filePickerCreateDirectory,
+  filePickerGetRoots,
+  filePickerListDirectory,
+  filePickerResolvePath,
+} from "./file-picker-service";
 import { MAIN_DEV_RELOAD_MARKER } from "./dev-reload-main-probe";
+import { loadDesktopLocalEnv } from "./local-env";
 import { NotificationManager } from "./notification-manager";
 import {
   NotificationPermissionService,
@@ -31,7 +38,7 @@ import { checkForUpdate, initUpdateChecker } from "./update-checker";
 import { ThemeManager } from "./theme-manager";
 import { TerminalService } from "./terminal-service";
 import type { DesktopAppState, ThemeMode } from "../src/desktop-state";
-import { desktopIpc, getDesktopCommandFromShortcut } from "../src/ipc";
+import { desktopCommands, desktopIpc, getDesktopCommandFromShortcut, type FilePickerListOptions } from "../src/ipc";
 import { SUPPORTED_COMPOSER_IMAGE_TYPES } from "../src/composer-attachments";
 import type {
   ComposerAttachment,
@@ -39,6 +46,7 @@ import type {
   ComposerImageAttachment,
   CreateSessionInput,
   CreateWorktreeInput,
+  HtmlMessageStateUpdate,
   RemoveWorktreeInput,
   StartThreadInput,
   WorkspaceSessionTarget,
@@ -46,6 +54,8 @@ import type {
 import type { SessionDriverEvent } from "@pi-gui/session-driver";
 import type { GenerateThreadTitleOptions } from "@pi-gui/pi-sdk-driver";
 import type { WorkspaceRef } from "@pi-gui/session-driver";
+
+loadDesktopLocalEnv();
 
 const isDev = Boolean(process.env.ELECTRON_RENDERER_URL);
 const windowTestMode = resolveWindowTestMode();
@@ -159,12 +169,6 @@ function createWindow(): BrowserWindow {
     if (terminalFocused) {
       return;
     }
-    if (platformModifier && !input.shift && lowerKey === "o") {
-      event.preventDefault();
-      void pickWorkspaceViaDialog();
-      return;
-    }
-
     if (platformModifier && !input.shift && lowerKey === "v") {
       const clipboardImage = readClipboardImageAttachment();
       if (clipboardImage) {
@@ -266,19 +270,23 @@ function resolveWindowTestMode(): "foreground" | "background" {
 
 async function pickWorkspaceViaDialog(): Promise<DesktopAppState> {
   const window = mainWindow && canPublishToWindow(mainWindow) ? mainWindow : undefined;
+  const properties: Array<"openDirectory" | "createDirectory"> =
+    process.platform === "darwin" ? ["openDirectory", "createDirectory"] : ["openDirectory"];
   const result = window
     ? await dialog.showOpenDialog(window, {
-        properties: ["openDirectory"],
-        title: "Open workspace folder",
+        properties,
+        title: "Open or create workspace folder",
       })
     : await dialog.showOpenDialog({
-        properties: ["openDirectory"],
-        title: "Open workspace folder",
+        properties,
+        title: "Open or create workspace folder",
       });
   if (result.canceled || result.filePaths.length === 0) {
     return store.getState();
   }
-  const nextState = await store.addWorkspace(result.filePaths[0] as string);
+  const workspacePath = result.filePaths[0] as string;
+  await mkdir(workspacePath, { recursive: true });
+  const nextState = await store.addWorkspace(workspacePath);
   if (!nextState.selectedWorkspaceId) {
     return nextState;
   }
@@ -363,7 +371,7 @@ function installApplicationMenu(): void {
           label: "Open Folder…",
           accelerator: "Command+O",
           click: () => {
-            void pickWorkspaceViaDialog();
+            mainWindow?.webContents.send(desktopIpc.appCommand, desktopCommands.openWorkspacePicker);
           },
         },
         { type: "separator" },
@@ -506,6 +514,16 @@ app.whenReady().then(async () => {
   ipcMain.handle(desktopIpc.selectedTranscriptRequest, () => store.getSelectedTranscript());
   ipcMain.handle(desktopIpc.addWorkspacePath, (_event, workspacePath: string) => store.addWorkspace(workspacePath));
   ipcMain.handle(desktopIpc.pickWorkspace, () => pickWorkspaceViaDialog());
+  ipcMain.handle(desktopIpc.filePickerGetRoots, async () =>
+    filePickerGetRoots((await store.getState()).workspaces.map((workspace) => workspace.path)),
+  );
+  ipcMain.handle(desktopIpc.filePickerListDirectory, (_event, directoryPath: string, options?: FilePickerListOptions) =>
+    filePickerListDirectory(directoryPath, options),
+  );
+  ipcMain.handle(desktopIpc.filePickerResolvePath, (_event, inputPath: string) => filePickerResolvePath(inputPath));
+  ipcMain.handle(desktopIpc.filePickerCreateDirectory, (_event, parentPath: string, name: string) =>
+    filePickerCreateDirectory(parentPath, name),
+  );
   ipcMain.handle(desktopIpc.selectWorkspace, (_event, workspaceId: string) => store.selectWorkspace(workspaceId));
   ipcMain.handle(desktopIpc.renameWorkspace, (_event, workspaceId: string, displayName: string) =>
     store.renameWorkspace(workspaceId, displayName),
@@ -666,6 +684,13 @@ app.whenReady().then(async () => {
     const validated = attachments.flatMap(validateComposerAttachmentPayload);
     return store.addComposerAttachments(validated);
   });
+  ipcMain.handle(desktopIpc.addComposerAttachmentPaths, async (_event, filePaths: readonly string[]) => {
+    const attachments = await Promise.all(filePaths.map(readComposerAttachment));
+    return store.addComposerAttachments(attachments);
+  });
+  ipcMain.handle(desktopIpc.readComposerAttachmentPaths, (_event, filePaths: readonly string[]) =>
+    Promise.all(filePaths.map(readComposerAttachment)),
+  );
   ipcMain.handle(desktopIpc.removeComposerAttachment, (_event, attachmentId: string) =>
     store.removeComposerAttachment(attachmentId),
   );
@@ -683,6 +708,9 @@ app.whenReady().then(async () => {
   );
   ipcMain.handle(desktopIpc.updateComposerDraft, (_event, composerDraft: string) =>
     store.updateComposerDraft(composerDraft),
+  );
+  ipcMain.handle(desktopIpc.updateHtmlMessageState, (_event, update: HtmlMessageStateUpdate) =>
+    store.updateHtmlMessageState(update),
   );
   ipcMain.handle(
     desktopIpc.submitComposer,

@@ -9,6 +9,7 @@ import {
   type CreateAgentSessionOptions,
   type CreateAgentSessionRuntimeResult,
 } from "@earendil-works/pi-coding-agent";
+import type { HtmlMessageCreateAgentSessionOptions } from "./html-message-instructions.js";
 
 export function isGlobalNpmLookupError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
@@ -43,7 +44,7 @@ export function createSettingsManagerWithoutNpmPackages(current: SettingsManager
 async function createAgentSessionServicesWithNpmFallback(
   cwd: string,
   agentDir: string,
-  options?: Pick<CreateAgentSessionOptions, "authStorage" | "settingsManager" | "modelRegistry">,
+  options?: Pick<HtmlMessageCreateAgentSessionOptions, "authStorage" | "settingsManager" | "modelRegistry" | "resourceLoaderOptions">,
 ) {
   try {
     return await createAgentSessionServices({
@@ -52,6 +53,7 @@ async function createAgentSessionServicesWithNpmFallback(
       ...(options?.authStorage ? { authStorage: options.authStorage } : {}),
       ...(options?.settingsManager ? { settingsManager: options.settingsManager } : {}),
       ...(options?.modelRegistry ? { modelRegistry: options.modelRegistry } : {}),
+      ...(options?.resourceLoaderOptions ? { resourceLoaderOptions: options.resourceLoaderOptions } : {}),
     });
   } catch (error) {
     if (!isGlobalNpmLookupError(error)) {
@@ -76,6 +78,7 @@ async function createAgentSessionServicesWithNpmFallback(
       ...(options?.authStorage ? { authStorage: options.authStorage } : {}),
       settingsManager: fallbackSettingsManager,
       ...(options?.modelRegistry ? { modelRegistry: options.modelRegistry } : {}),
+      ...(options?.resourceLoaderOptions ? { resourceLoaderOptions: options.resourceLoaderOptions } : {}),
     });
   }
 }
@@ -84,7 +87,7 @@ async function createAgentSessionResultWithNpmFallback(
   cwd: string,
   agentDir: string,
   sessionManager: SessionManager,
-  options?: CreateAgentSessionOptions,
+  options?: HtmlMessageCreateAgentSessionOptions,
 ): Promise<CreateAgentSessionRuntimeResult> {
   const services = await createAgentSessionServicesWithNpmFallback(cwd, agentDir, options);
   return {
@@ -111,7 +114,7 @@ export async function createAgentSessionWithNpmFallback(options?: CreateAgentSes
 }
 
 export async function createAgentSessionRuntimeWithNpmFallback(
-  options?: CreateAgentSessionOptions,
+  options?: HtmlMessageCreateAgentSessionOptions,
 ): Promise<AgentSessionRuntime> {
   const cwd = options?.cwd ?? process.cwd();
   const agentDir = options?.agentDir ?? getAgentDir();

@@ -1,16 +1,21 @@
 import type { SessionTranscriptMessage } from "@pi-gui/pi-sdk-driver";
 import type { TimelineActivity, TimelineToolCall, TimelineSummary, TranscriptMessage } from "./timeline-types";
+import { HtmlMessageFrame } from "./html-message-frame";
 import { MessageMarkdown } from "./message-markdown";
 import { InlineDiff, extractDiffFromOutput } from "./diff-inline";
 import { ChevronRightIcon, CopyIcon, DiffIcon, FileIcon } from "./icons";
 import { extensionToLanguage } from "./syntax-highlight";
 
 export function TimelineItem({
+  workspaceId,
+  sessionId,
   item,
   expandedToolCallIds,
   onToggleToolCall,
   onViewFileInDiff,
 }: {
+  readonly workspaceId: string;
+  readonly sessionId: string;
   readonly item: TranscriptMessage;
   readonly expandedToolCallIds?: ReadonlySet<string>;
   readonly onToggleToolCall?: (callId: string) => void;
@@ -18,7 +23,7 @@ export function TimelineItem({
 }) {
   switch (item.kind) {
     case "message":
-      return <TimelineMessage item={item} />;
+      return <TimelineMessage workspaceId={workspaceId} sessionId={sessionId} item={item} />;
     case "activity":
       return <TimelineActivityItem item={item} />;
     case "tool":
@@ -37,7 +42,15 @@ export function TimelineItem({
   }
 }
 
-function TimelineMessage({ item }: { readonly item: SessionTranscriptMessage }) {
+function TimelineMessage({
+  workspaceId,
+  sessionId,
+  item,
+}: {
+  readonly workspaceId: string;
+  readonly sessionId: string;
+  readonly item: SessionTranscriptMessage;
+}) {
   if (item.role === "user") {
     return (
       <article className="timeline-item timeline-item--user" data-message-role="user">
@@ -88,7 +101,7 @@ function TimelineMessage({ item }: { readonly item: SessionTranscriptMessage }) 
   return (
     <article className="timeline-item timeline-item--assistant" data-message-role="assistant">
       <div className="timeline-item__meta-label">[assistant]</div>
-      <MessageMarkdown text={item.text} />
+      <HtmlMessageFrame workspaceId={workspaceId} sessionId={sessionId} messageId={item.id} html={item.text} />
     </article>
   );
 }

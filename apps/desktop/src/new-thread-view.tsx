@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ClipboardEvent, type DragEvent, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, type ClipboardEvent, type DragEvent, type KeyboardEvent, type RefObject } from "react";
 import type { RuntimeSnapshot } from "@pi-gui/session-driver/runtime-types";
-import type { ComposerAttachment, NewThreadEnvironment, WorkspaceRecord } from "./desktop-state";
+import type { ComposerAttachment, MentionOption, NewThreadEnvironment, WorkspaceRecord } from "./desktop-state";
 import { ArrowUpIcon, PiLogoMark, PlusIcon } from "./icons";
 import {
   MODEL_OPTIONS_EMPTY_TITLE,
@@ -37,7 +37,7 @@ interface NewThreadViewProps {
   readonly showSlashOptionMenu: boolean;
   readonly slashOptionEmptyState?: ComposerSlashOptionEmptyState;
   readonly showMentionMenu: boolean;
-  readonly mentionOptions: readonly string[];
+  readonly mentionOptions: readonly MentionOption[];
   readonly selectedMentionIndex: number;
   readonly onChangePrompt: (prompt: string) => void;
   readonly onSelectEnvironment: (environment: NewThreadEnvironment) => void;
@@ -51,8 +51,8 @@ interface NewThreadViewProps {
   readonly onClearSlashCommand: () => void;
   readonly onSelectSlashCommand: (command: ComposerSlashCommand) => void;
   readonly onSelectSlashOption: (option: ComposerSlashOption) => void;
-  readonly onSelectMention: (filePath: string) => void;
-  readonly onAddAttachments: (files: File[]) => void;
+  readonly onSelectMention: (option: MentionOption) => void;
+  readonly onPickAttachments: () => void;
   readonly onRemoveAttachment: (attachmentId: string) => void;
   readonly onSubmit: () => void;
 }
@@ -95,11 +95,10 @@ export function NewThreadView({
   onSelectSlashCommand,
   onSelectSlashOption,
   onSelectMention,
-  onAddAttachments,
+  onPickAttachments,
   onRemoveAttachment,
   onSubmit,
 }: NewThreadViewProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const workspace = workspaces.find((entry) => entry.id === selectedWorkspaceId);
 
   useEffect(() => {
@@ -202,11 +201,10 @@ export function NewThreadView({
                   thinkingLevel={thinkingLevel}
                   modelOnboarding={modelOnboarding}
                   hasContent={Boolean(prompt.trim() || attachments.length > 0)}
-                  fileInputRef={fileInputRef}
                   onSelectEnvironment={onSelectEnvironment}
                   onSetModel={onSetModel}
                   onSetThinking={onSetThinking}
-                  onAddAttachments={onAddAttachments}
+                  onPickAttachments={onPickAttachments}
                   onSubmit={onSubmit}
                 />
               )}
@@ -226,11 +224,10 @@ interface NewThreadComposerFooterProps {
   readonly thinkingLevel: string | undefined;
   readonly modelOnboarding: ModelOnboardingState;
   readonly hasContent: boolean;
-  readonly fileInputRef: RefObject<HTMLInputElement | null>;
   readonly onSelectEnvironment: (environment: NewThreadEnvironment) => void;
   readonly onSetModel: (provider: string, modelId: string) => void;
   readonly onSetThinking: (level: string) => void;
-  readonly onAddAttachments: (files: File[]) => void;
+  readonly onPickAttachments: () => void;
   readonly onSubmit: () => void;
 }
 
@@ -242,11 +239,10 @@ function NewThreadComposerFooter({
   thinkingLevel,
   modelOnboarding,
   hasContent,
-  fileInputRef,
   onSelectEnvironment,
   onSetModel,
   onSetThinking,
-  onAddAttachments,
+  onPickAttachments,
   onSubmit,
 }: NewThreadComposerFooterProps) {
   return (
@@ -288,24 +284,11 @@ function NewThreadComposerFooter({
           </div>
 
           <div className="composer__actions">
-            <input
-              ref={fileInputRef}
-              hidden
-              type="file"
-              multiple
-              onChange={(event) => {
-                const files = Array.from(event.target.files ?? []);
-                if (files.length > 0) {
-                  onAddAttachments(files);
-                }
-                event.currentTarget.value = "";
-              }}
-            />
             <button
               aria-label="Attach files"
               className="icon-button composer__attach"
               type="button"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={onPickAttachments}
             >
               <PlusIcon />
             </button>

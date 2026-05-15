@@ -19,6 +19,8 @@ interface ThreadSearchModel {
 }
 
 interface ConversationTimelineProps {
+  readonly workspaceId: string;
+  readonly sessionId: string;
   readonly transcript: readonly TranscriptMessage[];
   readonly isTranscriptLoading: boolean;
   readonly timelinePaneRef: MutableRefObject<HTMLDivElement | null>;
@@ -34,6 +36,8 @@ interface ConversationTimelineProps {
 }
 
 export function ConversationTimeline({
+  workspaceId,
+  sessionId,
   transcript,
   isTranscriptLoading,
   timelinePaneRef,
@@ -164,6 +168,8 @@ export function ConversationTimeline({
         </div>
       ) : shouldVirtualize ? (
         <VirtualizedTranscriptList
+          workspaceId={workspaceId}
+          sessionId={sessionId}
           transcript={transcript}
           timelinePaneRef={timelinePaneRef}
           onContentHeightChange={onContentHeightChange}
@@ -178,6 +184,8 @@ export function ConversationTimeline({
         <div className="timeline" data-testid="transcript">
           {transcript.map((item) => (
             <MeasuredTimelineItem
+              workspaceId={workspaceId}
+              sessionId={sessionId}
               item={item}
               key={item.id}
               onHeightChange={updateMeasuredHeight}
@@ -198,6 +206,8 @@ export function ConversationTimeline({
 }
 
 function VirtualizedTranscriptList({
+  workspaceId,
+  sessionId,
   transcript,
   timelinePaneRef,
   onContentHeightChange,
@@ -208,6 +218,8 @@ function VirtualizedTranscriptList({
   onToggleToolCall,
   onViewFileInDiff,
 }: {
+  readonly workspaceId: string;
+  readonly sessionId: string;
   readonly transcript: readonly TranscriptMessage[];
   readonly timelinePaneRef: MutableRefObject<HTMLDivElement | null>;
   readonly onContentHeightChange: () => void;
@@ -281,6 +293,8 @@ function VirtualizedTranscriptList({
         const index = startIndex + offsetIndex;
         return (
           <MeasuredTimelineItem
+            workspaceId={workspaceId}
+            sessionId={sessionId}
             item={item}
             key={item.id}
             className="timeline__virtual-row"
@@ -297,6 +311,8 @@ function VirtualizedTranscriptList({
 }
 
 function MeasuredTimelineItem({
+  workspaceId,
+  sessionId,
   item,
   className,
   top,
@@ -305,6 +321,8 @@ function MeasuredTimelineItem({
   onToggleToolCall,
   onViewFileInDiff,
 }: {
+  readonly workspaceId: string;
+  readonly sessionId: string;
   readonly item: TranscriptMessage;
   readonly className?: string;
   readonly top?: number;
@@ -343,6 +361,8 @@ function MeasuredTimelineItem({
       style={top == null ? undefined : { transform: `translateY(${top}px)` }}
     >
       <TimelineItem
+        workspaceId={workspaceId}
+        sessionId={sessionId}
         item={item}
         expandedToolCallIds={expandedToolCallIds}
         onToggleToolCall={onToggleToolCall}

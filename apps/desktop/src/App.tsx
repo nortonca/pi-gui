@@ -35,7 +35,6 @@ import { SecondarySurface } from "./secondary-surface";
 import { NewThreadView } from "./new-thread-view";
 import { buildThreadGroups } from "./thread-groups";
 import { Sidebar } from "./sidebar";
-import { SidebarToggleButton } from "./sidebar-toggle-button";
 import { Topbar } from "./topbar";
 import { TerminalPanel } from "./terminal-panel";
 import { ConversationTimeline, VIRTUALIZATION_THRESHOLD } from "./conversation-timeline";
@@ -45,6 +44,7 @@ import { useThreadSearch } from "./hooks/use-thread-search";
 import { useWorkspaceMenu } from "./hooks/use-workspace-menu";
 import { buildExtensionDockModel, ExtensionDialog, hasExtensionDockContent } from "./extension-session-ui";
 import { TreeModal } from "./tree-modal";
+import { FilePickerModal } from "./file-picker-modal";
 import { getEffectiveModelRuntime } from "./model-settings";
 import { resolveRepoWorkspaceId } from "./workspace-roots";
 import {
@@ -166,6 +166,12 @@ export default function App() {
   const [newThreadModelId, setNewThreadModelId] = useState<string | undefined>();
   const [newThreadThinkingLevel, setNewThreadThinkingLevel] = useState<string | undefined>();
   const [newThreadComposerError, setNewThreadComposerError] = useState<string | undefined>();
+  const [filePickerRequest, setFilePickerRequest] = useState<
+    | { readonly kind: "workspace" }
+    | { readonly kind: "session-attachments"; readonly initialPath?: string }
+    | { readonly kind: "new-thread-attachments"; readonly initialPath?: string }
+    | null
+  >(null);
   const [themeMode, setThemeMode] = useState<"system" | "light" | "dark">("system");
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const [notificationPermissionStatus, setNotificationPermissionStatus] =
@@ -957,7 +963,49 @@ export default function App() {
     setNewThreadComposerError(undefined);
   };
 
-  const primarySidebarToggleVisible = canTogglePrimarySidebar(snapshot?.activeView);
+  const openWorkspacePicker = useCallback(() => {
+    setFilePickerRequest({ kind: "workspace" });
+  }, []);
+
+  const openSessionAttachmentPicker = useCallback(() => {
+    setFilePickerRequest({ kind: "session-attachments", initialPath: selectedWorkspace?.path });
+  }, [selectedWorkspace?.path]);
+
+  const openNewThreadAttachmentPicker = useCallback(() => {
+    setFilePickerRequest({ kind: "new-thread-attachments", initialPath: newThreadWorkspace?.path });
+  }, [newThreadWorkspace?.path]);
+
+  const handleFilePickerConfirm = useCallback((paths: readonly string[]) => {
+    if (!api || !filePickerRequest || paths.length === 0) {
+      setFilePickerRequest(null);
+      return;
+    }
+
+    const request = filePickerRequest;
+    setFilePickerRequest(null);
+    if (request.kind === "workspace") {
+      void updateSnapshot(api, setSnapshot, async () => {
+        const nextState = await api.addWorkspacePath(paths[0] as string);
+        if (nextState.selectedWorkspaceId) {
+          setPendingNewThreadWorkspaceId(nextState.selectedWorkspaceId);
+        }
+        return nextState.activeView === "new-thread" ? nextState : api.setActiveView("new-thread");
+      });
+      return;
+    }
+
+    if (request.kind === "session-attachments") {
+      void updateSnapshot(api, setSnapshot, () => api.addComposerAttachmentPaths(paths));
+      return;
+    }
+
+    void api.readComposerAttachmentPaths(paths).then((attachments) => {
+      if (attachments.length > 0) {
+        setNewThreadAttachments((current) => [...current, ...attachments]);
+      }
+    });
+  }, [api, filePickerRequest]);
+
   const handleTogglePrimarySidebar = useCallback(() => {
     const sidebarState = sidebarToggleStateRef.current;
     const sidebarApi = sidebarState.api;
@@ -976,6 +1024,9 @@ export default function App() {
         return true;
       } else if (command === desktopCommands.openNewThread) {
         openNewThreadSurface(selectedWorkspace?.rootWorkspaceId ?? selectedWorkspace?.id);
+        return true;
+      } else if (command === desktopCommands.openWorkspacePicker) {
+        openWorkspacePicker();
         return true;
       } else if (command === desktopCommands.toggleTerminal) {
         toggleTerminal();
@@ -1046,6 +1097,7 @@ export default function App() {
     api,
     toggleDiffPanel,
     toggleTerminal,
+    openWorkspacePicker,
     handleTogglePrimarySidebar,
   ]);
 
@@ -1421,7 +1473,7 @@ export default function App() {
   };
 
   const handlePickAttachments = () => {
-    void updateSnapshot(api, setSnapshot, () => api.pickComposerAttachments());
+    openSessionAttachmentPicker();
   };
 
   const handleRemoveAttachment = (attachmentId: string) => {
@@ -2038,13 +2090,6 @@ export default function App() {
 
   return (
     <div className={shellClassName}>
-      {primarySidebarToggleVisible ? (
-        <SidebarToggleButton
-          collapsed={snapshot.sidebarCollapsed}
-          shortcutLabel={sidebarToggleShortcutLabel}
-          onToggle={handleTogglePrimarySidebar}
-        />
-      ) : null}
       {!snapshot.sidebarCollapsed ? (
         <Sidebar
           activeView={snapshot.activeView}
@@ -2057,6 +2102,9 @@ export default function App() {
           api={api}
           setSnapshot={setSnapshot}
           updateSnapshot={updateSnapshot}
+          sidebarToggleShortcutLabel={sidebarToggleShortcutLabel}
+          onToggleSidebar={handleTogglePrimarySidebar}
+          onOpenWorkspacePicker={openWorkspacePicker}
           onNewThread={() => openNewThreadSurface(selectedWorkspace?.rootWorkspaceId ?? selectedWorkspace?.id)}
           onSetActiveView={setActiveView}
           onOpenSkills={openSkills}
@@ -2079,9 +2127,11 @@ export default function App() {
           activeWorktrees={activeWorktrees}
           workspaces={snapshot.workspaces}
           wsMenu={wsMenu}
+          sidebarCollapsed={snapshot.sidebarCollapsed}
+          sidebarToggleShortcutLabel={sidebarToggleShortcutLabel}
+          onToggleSidebar={handleTogglePrimarySidebar}
+          onOpenWorkspacePicker={openWorkspacePicker}
           api={api}
-          setSnapshot={setSnapshot}
-          updateSnapshot={updateSnapshot}
           terminalAvailable={Boolean(selectedSessionKey)}
           terminalVisible={isTerminalVisibleForSelectedThread}
           onToggleTerminal={toggleTerminal}
@@ -2137,7 +2187,7 @@ export default function App() {
                 newThreadSlashMenu.applySlashOptionSelection(option);
               }}
               onSelectMention={newThreadMentionMenu.insertMention}
-              onAddAttachments={handleNewThreadAddAttachments}
+              onPickAttachments={openNewThreadAttachmentPicker}
               onRemoveAttachment={handleNewThreadRemoveAttachment}
               onSubmit={handleStartThread}
             />
@@ -2169,6 +2219,8 @@ export default function App() {
                 </div>
 
                 <ConversationTimeline
+                  workspaceId={selectedWorkspace.id}
+                  sessionId={selectedSession.id}
                   transcript={activeTranscript}
                   isTranscriptLoading={isTranscriptLoading}
                   timelinePaneRef={timelinePaneRef}
@@ -2280,7 +2332,7 @@ export default function App() {
                 <button
                   className="button button--primary"
                   type="button"
-                  onClick={() => void updateSnapshot(api, setSnapshot, () => api.pickWorkspace())}
+                  onClick={openWorkspacePicker}
                 >
                   Open folder
                 </button>
@@ -2306,13 +2358,40 @@ export default function App() {
           />
         ) : null}
       </main>
+      {filePickerRequest ? (
+        <FilePickerModal
+          api={api}
+          mode={filePickerRequest.kind === "workspace" ? "openFolder" : "openFiles"}
+          title={filePickerRequest.kind === "workspace" ? "Open or create workspace folder" : "Attach files"}
+          confirmLabel={filePickerRequest.kind === "workspace" ? "Open folder" : "Attach"}
+          initialPath={
+            filePickerRequest.kind === "workspace"
+              ? rootWorkspace?.path
+              : filePickerRequest.initialPath ?? selectedWorkspace?.path ?? rootWorkspace?.path
+          }
+          onCancel={() => setFilePickerRequest(null)}
+          onConfirm={handleFilePickerConfirm}
+        />
+      ) : null}
     </div>
   );
 }
 
 function buildTranscriptChangeMarker(sessionKey: string, transcript: SelectedTranscriptRecord["transcript"]): string {
   const lastItem = transcript.at(-1);
-  return `${sessionKey}:${transcript.length}:${lastItem ? JSON.stringify(lastItem) : ""}`;
+  const markerItem =
+    lastItem?.kind === "message"
+      ? {
+          kind: lastItem.kind,
+          id: lastItem.id,
+          role: lastItem.role,
+          text: lastItem.text,
+          messageFormat: lastItem.messageFormat,
+          attachments: lastItem.attachments,
+          createdAt: lastItem.createdAt,
+        }
+      : lastItem;
+  return `${sessionKey}:${transcript.length}:${markerItem ? JSON.stringify(markerItem) : ""}`;
 }
 
 function isNearBottom(element: HTMLDivElement): boolean {

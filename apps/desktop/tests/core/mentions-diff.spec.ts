@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { access, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import {
@@ -54,6 +54,25 @@ test("shows workspace file mentions from the composer and inserts the selected f
     await composer.press("Escape");
     await expect(mentionMenu).toHaveCount(0);
     await expect(composer).toHaveValue("@src");
+
+    await composer.selectText();
+    await composer.press("Backspace");
+    await expect(composer).toHaveValue("");
+    await composer.fill("@src/new-file.ts");
+    await expect(composer).toHaveValue("@src/new-file.ts");
+    await expect(mentionMenu).toBeVisible();
+    await expect(mentionMenu.locator(".mention-menu__item").first()).toContainText("Create/reference src/new-file.ts");
+    await composer.press("Tab");
+    await expect(composer).toHaveValue("@src/new-file.ts ");
+    await expect(access(join(workspacePath, "src", "new-file.ts")).then(() => true).catch(() => false)).resolves.toBe(false);
+
+    for (const invalidReference of ["@../outside.ts", "@/absolute.ts", "@~/home.ts", "@src//bad.ts"]) {
+      await composer.selectText();
+      await composer.press("Backspace");
+      await expect(composer).toHaveValue("");
+      await composer.fill(invalidReference);
+      await expect(mentionMenu).toHaveCount(0);
+    }
   } finally {
     await harness.close();
   }

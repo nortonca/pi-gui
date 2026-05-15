@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   desktopShortcut,
+  createNamedThread,
   getDesktopState,
   launchDesktop,
   makeUserDataDir,
@@ -15,9 +16,27 @@ async function expectSidebarCollapsed(window: Page, collapsed: boolean): Promise
 
 async function restoreSidebarIfNeeded(window: Page): Promise<void> {
   if ((await getDesktopState(window)).sidebarCollapsed) {
-    await window.getByTestId("sidebar-toggle").click();
+    await window.getByRole("button", { name: "Open sidebar" }).click();
     await expectSidebarCollapsed(window, false);
   }
+}
+
+async function expectToggleButtonHitTestable(window: Page, label: "Open sidebar" | "Close sidebar"): Promise<void> {
+  const button = window.getByRole("button", { name: label });
+  await expect(button).toBeVisible();
+  await expect
+    .poll(async () => {
+      return button.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        const hitButton = hit?.closest("button");
+        return {
+          isButton: hitButton === element,
+          appRegion: getComputedStyle(element).getPropertyValue("-webkit-app-region"),
+        };
+      });
+    })
+    .toEqual({ isButton: true, appRegion: "no-drag" });
 }
 
 test("toggles and persists the primary sidebar from the button and keyboard shortcut", async () => {
@@ -32,22 +51,24 @@ test("toggles and persists the primary sidebar from the button and keyboard shor
   try {
     const window = await firstRun.firstWindow();
     await waitForWorkspaceByPath(window, workspacePath);
+    await createNamedThread(window, "Sidebar toggle session");
 
-    const toggle = window.getByTestId("sidebar-toggle");
-    await expect(toggle).toBeVisible();
+    await expectToggleButtonHitTestable(window, "Close sidebar");
     await expect(window.locator(".sidebar")).toBeVisible();
     const expandedMainBox = await window.locator(".main").boundingBox();
     expect(expandedMainBox).not.toBeNull();
 
-    await toggle.click();
+    await window.getByRole("button", { name: "Close sidebar" }).click();
     await expectSidebarCollapsed(window, true);
+    await expectToggleButtonHitTestable(window, "Open sidebar");
     const collapsedMainBox = await window.locator(".main").boundingBox();
     expect(collapsedMainBox).not.toBeNull();
     expect(collapsedMainBox?.x ?? 999).toBeLessThan(expandedMainBox?.x ?? 0);
     expect(collapsedMainBox?.width ?? 0).toBeGreaterThan(expandedMainBox?.width ?? 9999);
 
-    await toggle.click();
+    await window.getByRole("button", { name: "Open sidebar" }).click();
     await expectSidebarCollapsed(window, false);
+    await expectToggleButtonHitTestable(window, "Close sidebar");
 
     await window.keyboard.press(desktopShortcut("B"));
     await expectSidebarCollapsed(window, true);
@@ -85,7 +106,7 @@ test("toggles and persists the primary sidebar from the button and keyboard shor
     await window.getByRole("button", { name: "Back to app", exact: true }).click();
 
     await restoreSidebarIfNeeded(window);
-    await window.getByTestId("sidebar-toggle").click();
+    await window.getByRole("button", { name: "Close sidebar" }).click();
     await expectSidebarCollapsed(window, true);
   } finally {
     await firstRun.close();
@@ -96,8 +117,8 @@ test("toggles and persists the primary sidebar from the button and keyboard shor
     const window = await secondRun.firstWindow();
     await waitForWorkspaceByPath(window, workspacePath);
     await expectSidebarCollapsed(window, true);
-    await expect(window.getByTestId("sidebar-toggle")).toBeVisible();
-    await window.getByTestId("sidebar-toggle").click();
+    await expectToggleButtonHitTestable(window, "Open sidebar");
+    await window.getByRole("button", { name: "Open sidebar" }).click();
     await expectSidebarCollapsed(window, false);
   } finally {
     await secondRun.close();

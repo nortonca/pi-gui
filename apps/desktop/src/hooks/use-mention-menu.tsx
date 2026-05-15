@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { PiDesktopApi } from "../ipc";
+import type { MentionOption } from "../desktop-state";
 import { nextMenuIndex } from "./use-slash-menu";
 
 interface UseMentionMenuParams {
@@ -12,10 +13,10 @@ interface UseMentionMenuParams {
 
 export interface MentionMenuState {
   readonly showMentionMenu: boolean;
-  readonly mentionOptions: readonly string[];
+  readonly mentionOptions: readonly MentionOption[];
   readonly selectedIndex: number;
   readonly handleMentionKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean;
-  readonly insertMention: (filePath: string) => void;
+  readonly insertMention: (option: MentionOption) => void;
 }
 
 // Match @<query> at end of string (or preceded by whitespace)
@@ -39,7 +40,7 @@ export function useMentionMenu({
 }: UseMentionMenuParams): MentionMenuState {
   const [allFiles, setAllFiles] = useState<readonly string[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [suppressed, setSuppressed] = useState(false);
+  const [suppressedDraft, setSuppressedDraft] = useState<string | undefined>();
 
   // Fetch file list when workspace changes
   useEffect(() => {
@@ -50,27 +51,29 @@ export function useMentionMenu({
     void api.listWorkspaceFiles(workspaceId).then(setAllFiles).catch(() => setAllFiles([]));
   }, [api, workspaceId]);
 
-  // Reset suppression when draft changes
-  useEffect(() => {
-    setSuppressed(false);
-  }, [composerDraft]);
-
   // Detect active @ mention from the draft text
   const mentionMatch = useMemo(() => {
-    if (suppressed) {
+    if (suppressedDraft === composerDraft) {
       return null;
     }
     return extractMentionQuery(composerDraft);
-  }, [composerDraft, suppressed]);
+  }, [composerDraft, suppressedDraft]);
 
   const mentionOptions = useMemo(() => {
     if (!mentionMatch) {
       return [];
     }
     const lowerQuery = mentionMatch.query.toLowerCase();
-    return allFiles
+    const existing = allFiles
       .filter((file) => file.toLowerCase().includes(lowerQuery))
-      .slice(0, 10);
+      .slice(0, 10)
+      .map((filePath): MentionOption => ({ kind: "existing", filePath }));
+    const exactMatch = allFiles.some((file) => file.toLowerCase() === lowerQuery);
+    const newReference =
+      !exactMatch && isValidNewFileMentionPath(mentionMatch.query)
+        ? [{ kind: "new" as const, filePath: normalizeMentionPath(mentionMatch.query) }]
+        : [];
+    return [...newReference, ...existing].slice(0, 10);
   }, [allFiles, mentionMatch]);
 
   const showMentionMenu = mentionOptions.length > 0;
@@ -81,16 +84,16 @@ export function useMentionMenu({
   }, [mentionOptions.length]);
 
   const insertMention = useCallback(
-    (filePath: string) => {
+    (option: MentionOption) => {
       if (!mentionMatch) {
         return;
       }
       const before = composerDraft.slice(0, mentionMatch.atIndex);
       const afterCursor = composerDraft.slice(mentionMatch.atIndex + 1 + mentionMatch.query.length);
-      const inserted = `@${filePath} `;
+      const inserted = `@${option.filePath} `;
       const newDraft = `${before}${inserted}${afterCursor}`;
       setComposerDraft(newDraft);
-      setSuppressed(true);
+      setSuppressedDraft(newDraft);
       requestAnimationFrame(() => {
         const textarea = composerRef.current;
         if (textarea) {
@@ -128,7 +131,7 @@ export function useMentionMenu({
       }
       if (event.key === "Escape") {
         event.preventDefault();
-        setSuppressed(true);
+        setSuppressedDraft(composerDraft);
         return true;
       }
 
@@ -144,4 +147,23 @@ export function useMentionMenu({
     handleMentionKeyDown,
     insertMention,
   };
+}
+
+function normalizeMentionPath(value: string): string {
+  return value.trim().replace(/\\/g, "/").replace(/^\.\/+/, "");
+}
+
+function isValidNewFileMentionPath(value: string): boolean {
+  const normalized = normalizeMentionPath(value);
+  if (!normalized || normalized.startsWith("/") || normalized.startsWith("~") || /^[A-Za-z]:\//.test(normalized)) {
+    return false;
+  }
+  const segments = normalized.split("/");
+  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+    return false;
+  }
+  if (!normalized.includes("/") && !/\.[^/.]+$/.test(normalized)) {
+    return false;
+  }
+  return normalized === value.trim().replace(/\\/g, "/") || value.trim().startsWith("./");
 }

@@ -8,6 +8,7 @@ import {
   makeToolItem,
   makeTranscriptMessage,
   makeTranscriptMessageWithAttachments,
+  unwrapHtmlMessagePrompt,
 } from "./app-store-utils";
 
 export interface RunMetrics {
@@ -51,7 +52,7 @@ export function appendQueuedUserMessage(
     kind: "message" as const,
     id: message.id,
     role: "user" as const,
-    text: message.text,
+    text: unwrapHtmlMessagePrompt(message.text),
     createdAt: message.createdAt,
     ...(message.attachments?.length
       ? {
@@ -85,14 +86,21 @@ export function appendAssistantDelta(
       transcript[index] = {
         ...current,
         text: `${current.text}${text}`,
+        messageFormat: current.role === "assistant" ? "htmlDocument" : current.messageFormat,
       };
     } else {
-      const message = makeTranscriptMessage("assistant", text);
+      const message = {
+        ...makeTranscriptMessage("assistant", text),
+        messageFormat: "htmlDocument" as const,
+      };
       transcript.push(message);
       activeAssistantMessageBySession.set(key, message.id);
     }
   } else {
-    const message = makeTranscriptMessage("assistant", text);
+    const message = {
+      ...makeTranscriptMessage("assistant", text),
+      messageFormat: "htmlDocument" as const,
+    };
     transcript.push(message);
     activeAssistantMessageBySession.set(key, message.id);
   }

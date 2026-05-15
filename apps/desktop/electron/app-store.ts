@@ -38,6 +38,7 @@ import {
   type ComposerAttachment,
   type ComposerDraftSyncSource,
   type ExtensionCommandCompatibilityRecord,
+  type HtmlMessageStateUpdate,
   type ModelSettingsScopeMode,
   createEmptyDesktopAppState,
   type CreateSessionInput,
@@ -98,16 +99,12 @@ import { isSessionActivelyViewed } from "./session-visibility";
 type StateListener = (state: DesktopAppState) => void;
 type SelectedTranscriptListener = (payload: SelectedTranscriptRecord | null) => void;
 type SessionEventListener = (event: SessionDriverEvent, state: DesktopAppState) => void | Promise<void>;
-type TranscriptMessageRow = Extract<TranscriptMessage, { kind: "message" }>;
-
-const LEGACY_TRANSCRIPT_HISTORY_LIMIT = 180;
-
 interface PersistedTranscriptRecord {
   readonly version: 1;
   readonly transcript: readonly TranscriptMessage[];
 }
 
-type PersistedTranscriptStoreValue = PersistedTranscriptRecord | readonly TranscriptMessage[];
+type PersistedTranscriptStoreValue = PersistedTranscriptRecord;
 
 function isPersistedTranscriptRecord(value: PersistedTranscriptStoreValue): value is PersistedTranscriptRecord {
   if (Array.isArray(value)) {
@@ -344,6 +341,42 @@ export class DesktopAppStore implements AppStoreInternals {
 
   async updateComposerDraft(composerDraft: string): Promise<DesktopAppState> {
     return composer.updateComposerDraft(this, composerDraft);
+  }
+
+  async updateHtmlMessageState(update: HtmlMessageStateUpdate): Promise<DesktopAppState> {
+    await this.initialize();
+    const { workspaceId, sessionId, messageId, state: interactionState } = update;
+    if (!isValidHtmlMessageState(interactionState)) {
+      return this.emit();
+    }
+    const workspace = this.state.workspaces.find((entry) => entry.id === workspaceId);
+    const session = workspace?.sessions.find((entry) => entry.id === sessionId);
+    if (!workspace || !session) {
+      return this.emit();
+    }
+    const sessionRef = { workspaceId, sessionId };
+    const key = sessionKey(sessionRef);
+    const transcript = this.sessionState.transcriptCache.get(key) ?? [];
+    const index = transcript.findIndex(
+      (item) => item.kind === "message" && item.id === messageId && item.role === "assistant" && item.messageFormat === "htmlDocument",
+    );
+    if (index < 0) {
+      return this.emit();
+    }
+    const current = transcript[index];
+    if (!current || current.kind !== "message") {
+      return this.emit();
+    }
+    const nextTranscript = [...transcript];
+    nextTranscript[index] = {
+      ...current,
+      interactionState: structuredClone(interactionState),
+      interactionStateUpdatedAt: new Date().toISOString(),
+    };
+    this.sessionState.transcriptCache.set(key, nextTranscript);
+    this.persistTranscriptCacheForSession(sessionRef);
+    this.publishSelectedTranscriptFor(sessionRef);
+    return this.state;
   }
 
   async addComposerAttachments(attachments: readonly ComposerAttachment[]): Promise<DesktopAppState> {
@@ -807,21 +840,6 @@ export class DesktopAppStore implements AppStoreInternals {
   }
 
   private async migrateLegacyPersistence(persisted: LegacyPersistedUiState): Promise<void> {
-    const transcriptEntries = Object.entries(persisted.transcripts ?? {});
-    await Promise.all(
-      transcriptEntries.map(async ([key, transcript]) => {
-        const clonedTranscript = transcript.map((item) => cloneTranscriptMessage(item as TranscriptMessage));
-        if (clonedTranscript.length > 0) {
-          if (this.isPossiblyTrimmedLegacyTranscript(clonedTranscript)) {
-            return;
-          }
-          this.sessionState.transcriptCache.set(key, clonedTranscript);
-          this.sessionState.loadedTranscriptKeys.add(key);
-          await this.writePersistedTranscript(key, clonedTranscript);
-        }
-      }),
-    );
-
     const attachmentEntries = Object.entries(persisted.composerAttachmentsBySession ?? {});
     await Promise.all(
       attachmentEntries.map(async ([key, attachments]) => {
@@ -1018,11 +1036,9 @@ export class DesktopAppStore implements AppStoreInternals {
     }
 
     const cachedTranscript = await this.readPersistedTranscript(key);
-    const transcript = cachedTranscript
-      ? await this.resolveLoadedTranscript(sessionRef, cachedTranscript)
-      : await this.driver.getTranscript(sessionRef);
+    const transcript = cachedTranscript ?? await this.driver.getTranscript(sessionRef);
 
-    if (!cachedTranscript || cachedTranscript.format === "legacy") {
+    if (!cachedTranscript) {
       await this.writePersistedTranscript(key, transcript);
     }
 
@@ -1720,54 +1736,17 @@ export class DesktopAppStore implements AppStoreInternals {
     this.transcriptPersistTimers.set(key, timer);
   }
 
-  private async readPersistedTranscript(
-    key: string,
-  ): Promise<
-    | {
-        readonly format: "versioned" | "legacy";
-        readonly transcript: TranscriptMessage[];
-      }
-    | null
-  > {
+  private async readPersistedTranscript(key: string): Promise<TranscriptMessage[] | null> {
     const persisted = await this.transcriptStore.read(key);
     if (!persisted) {
       return null;
     }
 
     if (isPersistedTranscriptRecord(persisted)) {
-      return {
-        format: "versioned",
-        transcript: persisted.transcript.map((item) => cloneTranscriptMessage(item as TranscriptMessage)),
-      };
-    }
-
-    if (Array.isArray(persisted)) {
-      return {
-        format: "legacy",
-        transcript: persisted.map((item) => cloneTranscriptMessage(item as TranscriptMessage)),
-      };
+      return persisted.transcript.map((item) => cloneTranscriptMessage(item as TranscriptMessage));
     }
 
     return null;
-  }
-
-  private async resolveLoadedTranscript(
-    sessionRef: SessionRef,
-    persisted: {
-      readonly format: "versioned" | "legacy";
-      readonly transcript: TranscriptMessage[];
-    },
-  ): Promise<TranscriptMessage[]> {
-    if (persisted.format !== "legacy" || !this.isPossiblyTrimmedLegacyTranscript(persisted.transcript)) {
-      return persisted.transcript;
-    }
-
-    const driverTranscript = await this.driver.getTranscript(sessionRef);
-    return shouldReplaceLegacyTranscript(persisted.transcript, driverTranscript) ? driverTranscript : persisted.transcript;
-  }
-
-  private isPossiblyTrimmedLegacyTranscript(transcript: readonly TranscriptMessage[]): boolean {
-    return transcript.length === LEGACY_TRANSCRIPT_HISTORY_LIMIT;
   }
 
   private async writePersistedTranscript(key: string, transcript: readonly TranscriptMessage[]): Promise<void> {
@@ -2259,6 +2238,15 @@ export class DesktopAppStore implements AppStoreInternals {
   }
 }
 
+function isValidHtmlMessageState(value: unknown): boolean {
+  try {
+    const serialized = JSON.stringify(value);
+    return typeof serialized === "string" && serialized.length <= 64 * 1024;
+  } catch {
+    return false;
+  }
+}
+
 /* ── Module-private free functions ───────────────────────── */
 
 function updateRecordValue<T>(
@@ -2412,44 +2400,6 @@ function resolveSelectedWorkspaceIdFromCatalog(
     return preferredWorkspaceId;
   }
   return workspaces[0]?.workspaceId ?? "";
-}
-
-function shouldReplaceLegacyTranscript(
-  legacyTranscript: readonly TranscriptMessage[],
-  driverTranscript: readonly TranscriptMessageRow[],
-): boolean {
-  if (driverTranscript.length === 0) {
-    return false;
-  }
-
-  const legacyMessages = legacyTranscript.filter(isTranscriptMessageRow);
-  if (driverTranscript.length > legacyMessages.length) {
-    return true;
-  }
-  if (driverTranscript.length < legacyMessages.length) {
-    return false;
-  }
-
-  return !sameTranscriptMessage(legacyMessages[0], driverTranscript[0]) ||
-    !sameTranscriptMessage(legacyMessages.at(-1), driverTranscript.at(-1));
-}
-
-function isTranscriptMessageRow(item: TranscriptMessage): item is TranscriptMessageRow {
-  return item.kind === "message";
-}
-
-function sameTranscriptMessage(
-  left: TranscriptMessageRow | undefined,
-  right: TranscriptMessageRow | undefined,
-): boolean {
-  if (!left || !right) {
-    return left === right;
-  }
-
-  return left.id === right.id &&
-    left.role === right.role &&
-    left.text === right.text &&
-    left.createdAt === right.createdAt;
 }
 
 function resolveSelectedSessionIdFromCatalog(

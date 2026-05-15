@@ -11,6 +11,7 @@ import type {
   CreateSessionInput,
   CreateWorktreeInput,
   DesktopAppState,
+  HtmlMessageStateUpdate,
   ModelSettingsScopeMode,
   NotificationPreferences,
   RemoveWorktreeInput,
@@ -36,6 +37,10 @@ export const desktopIpc = {
   clipboardImagePasted: "pi-gui:clipboard-image-pasted",
   addWorkspacePath: "pi-gui:add-workspace-path",
   pickWorkspace: "pi-gui:pick-workspace",
+  filePickerGetRoots: "pi-gui:file-picker-get-roots",
+  filePickerListDirectory: "pi-gui:file-picker-list-directory",
+  filePickerResolvePath: "pi-gui:file-picker-resolve-path",
+  filePickerCreateDirectory: "pi-gui:file-picker-create-directory",
   selectWorkspace: "pi-gui:select-workspace",
   renameWorkspace: "pi-gui:rename-workspace",
   removeWorkspace: "pi-gui:remove-workspace",
@@ -90,6 +95,8 @@ export const desktopIpc = {
   openSystemNotificationSettings: "pi-gui:open-system-notification-settings",
   notificationPermissionStatusChanged: "pi-gui:notification-permission-status-changed",
   pickComposerAttachments: "pi-gui:pick-composer-attachments",
+  addComposerAttachmentPaths: "pi-gui:add-composer-attachment-paths",
+  readComposerAttachmentPaths: "pi-gui:read-composer-attachment-paths",
   readClipboardImage: "pi-gui:read-clipboard-image",
   addComposerAttachments: "pi-gui:add-composer-attachments",
   removeComposerAttachment: "pi-gui:remove-composer-attachment",
@@ -98,6 +105,7 @@ export const desktopIpc = {
   removeQueuedComposerMessage: "pi-gui:remove-queued-composer-message",
   steerQueuedComposerMessage: "pi-gui:steer-queued-composer-message",
   updateComposerDraft: "pi-gui:update-composer-draft",
+  updateHtmlMessageState: "pi-gui:update-html-message-state",
   submitComposer: "pi-gui:submit-composer",
   getSessionTree: "pi-gui:get-session-tree",
   navigateSessionTree: "pi-gui:navigate-session-tree",
@@ -117,6 +125,7 @@ export const desktopIpc = {
 export const desktopCommands = {
   openSettings: "open-settings",
   openNewThread: "open-new-thread",
+  openWorkspacePicker: "open-workspace-picker",
   toggleTerminal: "toggle-terminal",
   toggleSidebar: "toggle-sidebar",
 } as const;
@@ -198,6 +207,7 @@ export function getDesktopCommandFromShortcut(input: DesktopShortcutInput): PiDe
   const isComma = input.key === "," || input.code === "Comma";
   const isB = lowerKey === "b" || input.code === "KeyB";
   const isJ = lowerKey === "j" || input.code === "KeyJ";
+  const isO = lowerKey === "o" || input.code === "KeyO";
   const isShiftO = input.shift && (lowerKey === "o" || input.code === "KeyO");
 
   if (!input.shift && isComma) {
@@ -212,11 +222,58 @@ export function getDesktopCommandFromShortcut(input: DesktopShortcutInput): PiDe
     return desktopCommands.toggleSidebar;
   }
 
+  if (!input.shift && isO) {
+    return desktopCommands.openWorkspacePicker;
+  }
+
   if (isShiftO) {
     return desktopCommands.openNewThread;
   }
 
   return undefined;
+}
+
+export type FilePickerMode = "openFolder" | "openFile" | "openFiles" | "openFileOrFolder";
+export type FilePickerEntryKind = "file" | "directory" | "other";
+
+export interface FilePickerEntry {
+  readonly name: string;
+  readonly path: string;
+  readonly kind: FilePickerEntryKind;
+  readonly sizeBytes?: number;
+  readonly modifiedAt?: string;
+  readonly hidden: boolean;
+  readonly symlink: boolean;
+  readonly error?: string;
+}
+
+export interface FilePickerDirectoryListing {
+  readonly path: string;
+  readonly parentPath?: string;
+  readonly entries: readonly FilePickerEntry[];
+  readonly error?: string;
+}
+
+export interface FilePickerRoot {
+  readonly id: string;
+  readonly label: string;
+  readonly path: string;
+  readonly kind: "filesystem" | "volume" | "home" | "desktop" | "documents" | "downloads" | "workspace";
+}
+
+export interface FilePickerResolvedPath {
+  readonly input: string;
+  readonly path?: string;
+  readonly realPath?: string;
+  readonly kind?: FilePickerEntryKind;
+  readonly exists: boolean;
+  readonly hidden?: boolean;
+  readonly symlink?: boolean;
+  readonly error?: string;
+}
+
+export interface FilePickerListOptions {
+  readonly showHidden?: boolean;
 }
 
 export interface PiDesktopApi {
@@ -232,7 +289,10 @@ export interface PiDesktopApi {
   onClipboardImagePasted(listener: (attachment: ComposerImageAttachment) => void): () => void;
   getPathForFile(file: File): string;
   addWorkspacePath(path: string): Promise<DesktopAppState>;
-  pickWorkspace(): Promise<DesktopAppState>;
+  filePickerGetRoots(): Promise<readonly FilePickerRoot[]>;
+  filePickerListDirectory(path: string, options?: FilePickerListOptions): Promise<FilePickerDirectoryListing>;
+  filePickerResolvePath(path: string): Promise<FilePickerResolvedPath>;
+  filePickerCreateDirectory(parentPath: string, name: string): Promise<FilePickerResolvedPath>;
   selectWorkspace(workspaceId: string): Promise<DesktopAppState>;
   renameWorkspace(workspaceId: string, displayName: string): Promise<DesktopAppState>;
   removeWorkspace(workspaceId: string): Promise<DesktopAppState>;
@@ -319,7 +379,8 @@ export interface PiDesktopApi {
   onNotificationPermissionStatusChanged(
     callback: (status: DesktopNotificationPermissionStatus) => void,
   ): () => void;
-  pickComposerAttachments(): Promise<DesktopAppState>;
+  addComposerAttachmentPaths(paths: readonly string[]): Promise<DesktopAppState>;
+  readComposerAttachmentPaths(paths: readonly string[]): Promise<readonly ComposerAttachment[]>;
   readClipboardImage(): ComposerImageAttachment | null;
   addComposerAttachments(attachments: readonly ComposerAttachment[]): Promise<DesktopAppState>;
   removeComposerAttachment(attachmentId: string): Promise<DesktopAppState>;
@@ -328,6 +389,7 @@ export interface PiDesktopApi {
   removeQueuedComposerMessage(messageId: string): Promise<DesktopAppState>;
   steerQueuedComposerMessage(messageId: string): Promise<DesktopAppState>;
   updateComposerDraft(composerDraft: string): Promise<DesktopAppState>;
+  updateHtmlMessageState(update: HtmlMessageStateUpdate): Promise<DesktopAppState>;
   submitComposer(text: string, options?: { readonly deliverAs?: "steer" | "followUp" }): Promise<DesktopAppState>;
   getSessionTree(target: WorkspaceSessionTarget): Promise<SessionTreeSnapshot>;
   navigateSessionTree(

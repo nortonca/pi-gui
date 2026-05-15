@@ -3,6 +3,10 @@ import { PRELOAD_DEV_RELOAD_MARKER } from "./dev-reload-preload-probe";
 import {
   desktopIpc,
   type DesktopNotificationPermissionStatus,
+  type FilePickerDirectoryListing,
+  type FilePickerListOptions,
+  type FilePickerResolvedPath,
+  type FilePickerRoot,
   type PiDesktopCommand,
   type RuntimeDiagnostics,
   type TerminalDataEvent,
@@ -27,6 +31,7 @@ import type {
   CreateSessionInput,
   CreateWorktreeInput,
   DesktopAppState,
+  HtmlMessageStateUpdate,
   NotificationPreferences,
   RemoveWorktreeInput,
   SelectedTranscriptRecord,
@@ -115,7 +120,13 @@ contextBridge.exposeInMainWorld("piApp", {
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
   addWorkspacePath: (workspacePath: string) =>
     ipcRenderer.invoke(desktopIpc.addWorkspacePath, workspacePath) as Promise<DesktopAppState>,
-  pickWorkspace: () => ipcRenderer.invoke(desktopIpc.pickWorkspace) as Promise<DesktopAppState>,
+  filePickerGetRoots: () => ipcRenderer.invoke(desktopIpc.filePickerGetRoots) as Promise<readonly FilePickerRoot[]>,
+  filePickerListDirectory: (directoryPath: string, options?: FilePickerListOptions) =>
+    ipcRenderer.invoke(desktopIpc.filePickerListDirectory, directoryPath, options) as Promise<FilePickerDirectoryListing>,
+  filePickerResolvePath: (inputPath: string) =>
+    ipcRenderer.invoke(desktopIpc.filePickerResolvePath, inputPath) as Promise<FilePickerResolvedPath>,
+  filePickerCreateDirectory: (parentPath: string, name: string) =>
+    ipcRenderer.invoke(desktopIpc.filePickerCreateDirectory, parentPath, name) as Promise<FilePickerResolvedPath>,
   selectWorkspace: (workspaceId: string) =>
     ipcRenderer.invoke(desktopIpc.selectWorkspace, workspaceId) as Promise<DesktopAppState>,
   renameWorkspace: (workspaceId: string, displayName: string) =>
@@ -228,7 +239,10 @@ contextBridge.exposeInMainWorld("piApp", {
       ipcRenderer.removeListener(desktopIpc.notificationPermissionStatusChanged, handler);
     };
   },
-  pickComposerAttachments: () => ipcRenderer.invoke(desktopIpc.pickComposerAttachments) as Promise<DesktopAppState>,
+  addComposerAttachmentPaths: (paths: readonly string[]) =>
+    ipcRenderer.invoke(desktopIpc.addComposerAttachmentPaths, paths) as Promise<DesktopAppState>,
+  readComposerAttachmentPaths: (paths: readonly string[]) =>
+    ipcRenderer.invoke(desktopIpc.readComposerAttachmentPaths, paths) as Promise<readonly ComposerAttachment[]>,
   readClipboardImage: () => ipcRenderer.sendSync(desktopIpc.readClipboardImage) as ComposerImageAttachment | null,
   addComposerAttachments: (attachments: readonly ComposerAttachment[]) =>
     ipcRenderer.invoke(desktopIpc.addComposerAttachments, attachments) as Promise<DesktopAppState>,
@@ -244,6 +258,8 @@ contextBridge.exposeInMainWorld("piApp", {
     ipcRenderer.invoke(desktopIpc.steerQueuedComposerMessage, messageId) as Promise<DesktopAppState>,
   updateComposerDraft: (composerDraft: string) =>
     ipcRenderer.invoke(desktopIpc.updateComposerDraft, composerDraft) as Promise<DesktopAppState>,
+  updateHtmlMessageState: (update: HtmlMessageStateUpdate) =>
+    ipcRenderer.invoke(desktopIpc.updateHtmlMessageState, update) as Promise<DesktopAppState>,
   submitComposer: (text: string, options?: { readonly deliverAs?: "steer" | "followUp" }) =>
     ipcRenderer.invoke(desktopIpc.submitComposer, text, options) as Promise<DesktopAppState>,
   getSessionTree: (target: WorkspaceSessionTarget) =>
