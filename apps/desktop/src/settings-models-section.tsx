@@ -14,6 +14,7 @@ interface SettingsModelsSectionProps {
   readonly onSetDefaultModel: (provider: string, modelId: string) => void;
   readonly onSetThinkingLevel: (thinkingLevel: RuntimeSettingsSnapshot["defaultThinkingLevel"]) => void;
   readonly onSetScopedModelPatterns: (patterns: readonly string[]) => void;
+  readonly onOpenProviders: () => void;
 }
 
 export function SettingsModelsSection({
@@ -21,12 +22,14 @@ export function SettingsModelsSection({
   onSetDefaultModel,
   onSetThinkingLevel,
   onSetScopedModelPatterns,
+  onOpenProviders,
 }: SettingsModelsSectionProps) {
   const [modelQuery, setModelQuery] = useState("");
   const [scopedQuery, setScopedQuery] = useState("");
 
   const models = runtime?.models ?? [];
   const availableModels = models.filter((m) => m.available);
+  const connectedProviderCount = runtime?.providers.filter((provider) => provider.hasAuth).length ?? 0;
 
   const enabledPatterns = runtime?.settings.enabledModelPatterns ?? [];
   const allImplicitlyEnabled = enabledPatterns.length === 0;
@@ -62,6 +65,24 @@ export function SettingsModelsSection({
 
   return (
     <>
+      {connectedProviderCount === 0 ? (
+        <SettingsGroup title="Setup" description="Connect a provider before choosing a default model.">
+          <div className="settings-row">
+            <div className="settings-row__label">
+              <div className="settings-row__title">No provider connected</div>
+              <div className="settings-row__description">
+                Pi is bundled. Add a provider key or sign in to make models available.
+              </div>
+            </div>
+            <div className="settings-row__control">
+              <button className="button button--secondary" type="button" onClick={onOpenProviders}>
+                Open Providers
+              </button>
+            </div>
+          </div>
+        </SettingsGroup>
+      ) : null}
+
       <SettingsGroup>
         <SettingsRow title="Default model" description="Choose the default model for new sessions.">
           <select

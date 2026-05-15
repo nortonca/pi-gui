@@ -2,7 +2,7 @@
 
 Electron desktop shell for `pi` sessions. Built for local agent workflows.
 
-This repo packages a desktop UI around `@earendil-works/pi-coding-agent`. It is not a standalone coding agent runtime. The app depends on the upstream `pi` package for session management, model/auth setup, and agent execution.
+This repo packages a desktop UI and bundled runtime around `@earendil-works/pi-coding-agent`. The app ships the upstream `pi` package for session management, model/auth setup, and agent execution, and stores mutable runtime state in the app data directory instead of silently reusing a standalone Pi CLI install.
 
 ![pi-gui demo](./docs/readme/demo.gif)
 
@@ -49,13 +49,14 @@ See [Development](#development) below. Source install is intended for contributo
 - Opens local workspaces in a desktop shell
 - Lists and resumes `pi` sessions associated with each workspace
 - Creates new sessions and sends prompts through the `pi` runtime
+- Initializes an app-owned Pi runtime home on first launch
 - Persists desktop UI state such as selected workspace, selected session, and composer draft
 
 ## Prerequisites
 
 - Valid model/provider authentication supported by `pi`
 
-On first launch, go to **Settings > Providers** to connect your AI provider via OAuth.
+On first launch, go to **Settings > Providers** to connect your AI provider via OAuth or API key. Provider credentials are user-supplied secrets; they are not bundled with the app. Existing standalone Pi CLI settings are not reused automatically, but can be imported from **Settings > General**.
 
 ## Development
 

@@ -135,7 +135,7 @@ export function NewThreadView({
           <div className="new-thread__logo" data-testid="new-thread-logo">
             <PiLogoMark />
           </div>
-          <div className="new-thread__eyebrow">New thread</div>
+          <div className="new-thread__eyebrow">[workspace]</div>
           <h1 className="new-thread__title">Let&apos;s build</h1>
           <label className="new-thread__workspace-picker">
             <span className="sr-only">Workspace</span>

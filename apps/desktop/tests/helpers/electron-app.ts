@@ -198,7 +198,7 @@ function buildDesktopLaunchEnv(
     PI_APP_USER_DATA_DIR: userDataDir,
     PI_APP_INITIAL_WORKSPACES: (options.initialWorkspaces ?? []).join(delimiter),
     PI_APP_TEST_MODE: options.testMode ?? process.env.PI_APP_TEST_MODE ?? "foreground",
-    PI_CODING_AGENT_DIR: agentDir,
+    PI_APP_AGENT_DIR: agentDir,
     ...(options.notificationLogPath ? { PI_APP_NOTIFICATION_LOG_PATH: options.notificationLogPath } : {}),
     PI_APP_OPEN_DEVTOOLS: "0",
     ...(options.envOverrides ?? {}),
@@ -233,7 +233,7 @@ async function prepareAgentDir(
     return options.agentDir;
   }
 
-  const agentDir = join(userDataDir, "agent");
+  const agentDir = join(userDataDir, "runtime");
   if (options.realAuthSourceDir) {
     await seedAgentDirFromRealAuth(agentDir, options.realAuthSourceDir);
     return agentDir;

@@ -11,12 +11,59 @@ import { appendTerminalReplay } from "./terminal-model";
 
 const MIN_TERMINAL_HEIGHT = 220;
 const DEFAULT_TERMINAL_HEIGHT = 340;
+const TERMINAL_THEMES = {
+  light: {
+    background: "#ffffff",
+    foreground: "#24292f",
+    cursor: "#0969da",
+    selectionBackground: "#b6d7ff",
+    black: "#24292f",
+    red: "#cf222e",
+    green: "#1a7f37",
+    yellow: "#9a6700",
+    blue: "#0969da",
+    magenta: "#8250df",
+    cyan: "#1b7c83",
+    white: "#6e7781",
+    brightBlack: "#57606a",
+    brightRed: "#a40e26",
+    brightGreen: "#116329",
+    brightYellow: "#7d4e00",
+    brightBlue: "#0550ae",
+    brightMagenta: "#6639ba",
+    brightCyan: "#1b7c83",
+    brightWhite: "#24292f",
+  },
+  dark: {
+    background: "#0d1117",
+    foreground: "#c9d1d9",
+    cursor: "#58a6ff",
+    selectionBackground: "#264f78",
+    black: "#484f58",
+    red: "#ff7b72",
+    green: "#3fb950",
+    yellow: "#d29922",
+    blue: "#58a6ff",
+    magenta: "#bc8cff",
+    cyan: "#39c5cf",
+    white: "#b1bac4",
+    brightBlack: "#6e7681",
+    brightRed: "#ffa198",
+    brightGreen: "#56d364",
+    brightYellow: "#e3b341",
+    brightBlue: "#79c0ff",
+    brightMagenta: "#d2a8ff",
+    brightCyan: "#56d4dd",
+    brightWhite: "#f0f6fc",
+  },
+} as const;
 
 interface TerminalPanelProps {
   readonly workspace: WorkspaceRecord;
   readonly sessionId: string;
   readonly height: number;
   readonly isTakeover: boolean;
+  readonly resolvedTheme: "light" | "dark";
   readonly onHeightChange: (height: number) => void;
   readonly onToggleTakeover: () => void;
   readonly onHide: () => void;
@@ -27,6 +74,7 @@ export function TerminalPanel({
   sessionId,
   height,
   isTakeover,
+  resolvedTheme,
   onHeightChange,
   onToggleTakeover,
   onHide,
@@ -192,12 +240,7 @@ export function TerminalPanel({
       fontFamily: "Menlo, Monaco, Consolas, 'Liberation Mono', monospace",
       fontSize: 12,
       scrollback: 2_000,
-      theme: {
-        background: "#0f1117",
-        foreground: "#d7dae0",
-        cursor: "#f2f4f8",
-        selectionBackground: "#39557a",
-      },
+      theme: TERMINAL_THEMES[resolvedTheme],
     });
     const fitAddon = new FitAddon();
     const clipboardAddon = new ClipboardAddon();
@@ -269,6 +312,12 @@ export function TerminalPanel({
       terminal.dispose();
     };
   }, [activeSession?.id, api, createTerminal, fitAndResize]);
+
+  useEffect(() => {
+    if (terminalRef.current) {
+      terminalRef.current.options.theme = TERMINAL_THEMES[resolvedTheme];
+    }
+  }, [resolvedTheme]);
 
   const startResize = (event: ReactMouseEvent<HTMLDivElement>) => {
     event.preventDefault();

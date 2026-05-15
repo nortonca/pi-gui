@@ -119,6 +119,7 @@ function isPersistedTranscriptRecord(value: PersistedTranscriptStoreValue): valu
 
 export interface DesktopAppStoreOptions {
   readonly userDataDir: string;
+  readonly agentDir: string;
   readonly initialWorkspacePaths: readonly string[];
   readonly getWindow?: () => BrowserWindow | null;
   readonly generateThreadTitleOverride?: (
@@ -155,6 +156,7 @@ export class DesktopAppStore implements AppStoreInternals {
     const catalogFilePath = join(options.userDataDir, "catalogs.json");
     const driverOptions: PiSdkDriverConfig = {
       catalogFilePath,
+      agentDir: options.agentDir,
       ...(options.generateThreadTitleOverride
         ? { generateThreadTitleOverride: options.generateThreadTitleOverride }
         : {}),

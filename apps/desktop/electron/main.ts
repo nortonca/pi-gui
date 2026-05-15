@@ -22,6 +22,11 @@ import { NotificationManager } from "./notification-manager";
 import {
   NotificationPermissionService,
 } from "./notification-permission";
+import {
+  bootstrapRuntimeHome,
+  getRuntimeDiagnostics,
+  importExternalRuntimeSettings,
+} from "./runtime-home";
 import { checkForUpdate, initUpdateChecker } from "./update-checker";
 import { ThemeManager } from "./theme-manager";
 import { TerminalService } from "./terminal-service";
@@ -377,6 +382,10 @@ app.setName("pi");
 
 const configuredUserDataDir = process.env.PI_APP_USER_DATA_DIR?.trim() || app.getPath("userData");
 app.setPath("userData", configuredUserDataDir);
+const configuredRuntimeDir = path.resolve(
+  process.env.PI_APP_AGENT_DIR?.trim() || path.join(configuredUserDataDir, "runtime"),
+);
+process.env.PI_CODING_AGENT_DIR = configuredRuntimeDir;
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
@@ -415,8 +424,10 @@ app.whenReady().then(async () => {
         reject: (error: Error) => void;
       }
     | undefined;
+  await bootstrapRuntimeHome(configuredRuntimeDir);
   store = new DesktopAppStore({
     userDataDir: configuredUserDataDir,
+    agentDir: configuredRuntimeDir,
     initialWorkspacePaths: resolveInitialWorkspacePaths(),
     getWindow: () => mainWindow,
     generateThreadTitleOverride: async (workspace, options) => generateThreadTitleOverride?.(workspace, options),
@@ -508,6 +519,9 @@ app.whenReady().then(async () => {
     }
     await shell.openPath(workspacePath);
   });
+  ipcMain.handle(desktopIpc.getRuntimeDiagnostics, () => getRuntimeDiagnostics(configuredRuntimeDir));
+  ipcMain.handle(desktopIpc.revealRuntimeFolder, () => shell.openPath(configuredRuntimeDir));
+  ipcMain.handle(desktopIpc.importExternalRuntimeSettings, () => importExternalRuntimeSettingsWithConfirmation());
   ipcMain.handle(desktopIpc.createWorktree, (_event, input: CreateWorktreeInput) =>
     store.createWorktree(input),
   );
@@ -878,6 +892,43 @@ function createRuntimeLoginCallbacks() {
     },
     onPrompt: async ({ message, placeholder }: { readonly message: string; readonly placeholder?: string }) =>
       promptForText(message, placeholder),
+  };
+}
+
+async function importExternalRuntimeSettingsWithConfirmation() {
+  const diagnostics = await getRuntimeDiagnostics(configuredRuntimeDir);
+  const sourceDir = diagnostics.importCandidatePath;
+  if (!sourceDir || !diagnostics.importCandidateAvailable) {
+    throw new Error("No standalone Pi CLI settings were found to import.");
+  }
+
+  const window = mainWindow && canPublishToWindow(mainWindow) ? mainWindow : undefined;
+  const result = window
+    ? await dialog.showMessageBox(window, runtimeImportDialogOptions(sourceDir))
+    : await dialog.showMessageBox(runtimeImportDialogOptions(sourceDir));
+
+  if (result.response === 2) {
+    return store.getState();
+  }
+
+  await importExternalRuntimeSettings(configuredRuntimeDir, sourceDir, {
+    overwrite: result.response === 0,
+  });
+
+  return store.refreshRuntime();
+}
+
+function runtimeImportDialogOptions(sourceDir: string): MessageBoxOptions {
+  return {
+    type: "question",
+    title: "Import Pi CLI settings",
+    message: "Import standalone Pi CLI settings?",
+    detail:
+      `pi-gui will copy auth.json, settings.json, and models.json from ${sourceDir}. ` +
+      "Sessions are not imported, and the source folder will not be modified.",
+    buttons: ["Import and replace", "Import missing only", "Cancel"],
+    cancelId: 2,
+    defaultId: 1,
   };
 }
 

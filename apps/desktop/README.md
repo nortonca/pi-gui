@@ -39,7 +39,9 @@ Package a Linux AppImage locally:
 pnpm --filter @pi-gui/desktop run package:linux
 ```
 
-Live agent tests use your existing `pi` runtime and provider auth. If local `pi` runs do not work, the `live` lane will not be meaningful either.
+The desktop app owns its Pi runtime home under the app user-data directory. Tests can override that path with `PI_APP_AGENT_DIR`; avoid relying on `PI_CODING_AGENT_DIR` directly because packaged builds intentionally isolate themselves from standalone Pi CLI state.
+
+Live agent tests still need real provider auth. Use `PI_APP_REAL_AUTH=1` and `PI_APP_REAL_AUTH_SOURCE_DIR=/absolute/path/to/agent` when a spec explicitly needs real credentials.
 
 ## Test Lanes
 
@@ -165,7 +167,7 @@ That spec launches the app in development mode, edits isolated probe modules for
 - Avoid direct IPC shortcuts for visible behavior unless the user surface does not exist yet. If you must use one, document why the surface gap exists.
 - `pasteTinyPng()` drives the renderer paste handler directly and is appropriate for background-safe coverage.
 - `pasteTinyPngViaClipboard()` uses Electron clipboard plus `webContents.paste()` and is appropriate for foreground/native coverage.
-- `tests/production/real-auth-contract.spec.ts` proves the default non-real-auth path still seeds a temporary fake-auth agent dir and keeps real-auth coverage opt-in.
+- `tests/production/real-auth-contract.spec.ts` proves the default non-real-auth path still seeds a temporary fake-auth app runtime dir and keeps real-auth coverage opt-in.
 - `tests/production/packaged-smoke.spec.ts` proves the packaged `.app` bundle launches and can start a thread through the real UI.
 - `tests/production/applications-relaunch.spec.ts` proves an installed copy under `/Applications` launches and relaunches with persisted state.
 - `tests/production/release-zip-smoke.spec.ts` proves the packaged release ZIP can be extracted to a temp download-style path and launched through the real UI before publish.

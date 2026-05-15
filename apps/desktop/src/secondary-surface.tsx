@@ -31,6 +31,7 @@ export function SecondarySurface({
           <span aria-hidden="true">←</span>
           <span>Back to app</span>
         </button>
+        <div className="secondary-surface__label">[{title.toLowerCase()}]</div>
         <div className="secondary-surface__title">{title}</div>
         {navItems.length > 0 ? (
           <nav className="secondary-surface__nav" aria-label={`${title} sections`}>

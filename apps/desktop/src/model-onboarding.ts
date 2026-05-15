@@ -50,7 +50,7 @@ export function deriveModelOnboardingState(
       emptyModelDescription:
         connectedProviderCount > 0
           ? "Open Settings > Models to enable models."
-          : "Open Settings > Providers to connect a provider and make models available.",
+          : "Connect a provider to make models available.",
       notice: connectedProviderCount > 0
         ? {
             title: "No models available",
@@ -59,9 +59,9 @@ export function deriveModelOnboardingState(
             actionSection: "models",
           }
         : {
-            title: "No models available",
-            description: "Connect a provider in Settings > Providers before choosing a model or setting a default.",
-            actionLabel: "Open Settings > Providers",
+            title: "Connect a provider to start",
+            description: "Pi is bundled. Add a provider key or sign in to make models available.",
+            actionLabel: "Open Providers",
             actionSection: "providers",
           },
     };

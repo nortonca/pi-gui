@@ -40,8 +40,9 @@ export function TimelineItem({
 function TimelineMessage({ item }: { readonly item: SessionTranscriptMessage }) {
   if (item.role === "user") {
     return (
-      <article className="timeline-item timeline-item--user">
+      <article className="timeline-item timeline-item--user" data-message-role="user">
         <div className="timeline-item__bubble">
+          <div className="timeline-item__meta-label">[user]</div>
           {item.attachments?.length ? (
             <div className="timeline-item__attachments">
               {item.attachments.map((attachment, index) =>
@@ -75,9 +76,9 @@ function TimelineMessage({ item }: { readonly item: SessionTranscriptMessage }) 
 
   if (item.role === "branchSummary" || item.role === "compactionSummary") {
     return (
-      <article className="timeline-item timeline-item--summary-card">
+      <article className="timeline-item timeline-item--summary-card" data-message-role={item.role}>
         <div className="timeline-item__summary-eyebrow">
-          {item.role === "branchSummary" ? "Branch summary" : "Compaction summary"}
+          {item.role === "branchSummary" ? "[summary] branch" : "[summary] compaction"}
         </div>
         <MessageMarkdown text={item.text} />
       </article>
@@ -85,7 +86,8 @@ function TimelineMessage({ item }: { readonly item: SessionTranscriptMessage }) 
   }
 
   return (
-    <article className="timeline-item timeline-item--assistant">
+    <article className="timeline-item timeline-item--assistant" data-message-role="assistant">
+      <div className="timeline-item__meta-label">[assistant]</div>
       <MessageMarkdown text={item.text} />
     </article>
   );
@@ -125,7 +127,7 @@ function TimelineToolCallItem({
   };
 
   return (
-    <article className={`timeline-tool timeline-tool--${item.status}`}>
+    <article className={`timeline-tool timeline-tool--${item.status}`} data-tool-status={item.status}>
       <div className="timeline-tool__header-row">
         <button
           className="timeline-tool__header"
@@ -139,6 +141,7 @@ function TimelineToolCallItem({
               <ChevronRightIcon />
             </span>
           ) : null}
+          <span className="timeline-tool__kind">[tool]</span>
           <span className="timeline-tool__label">{compactLabel}</span>
           {diffStats ? (
             <span className="timeline-tool__diff-stats">
@@ -169,6 +172,7 @@ function TimelineToolCallItem({
           {diffText ? (
             <>
               <div className="timeline-tool__diff-header">
+                <span className="timeline-tool__kind timeline-tool__kind--diff">[diff]</span>
                 <span className="timeline-tool__diff-filename">
                   {extractFilename(item.input)}
                   {diffStats ? (

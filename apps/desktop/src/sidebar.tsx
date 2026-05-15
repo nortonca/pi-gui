@@ -168,7 +168,7 @@ export function Sidebar(props: SidebarProps) {
 
       <div className="sidebar__section">
         <div className="section__head">
-          <span>Threads</span>
+          <span>[sessions]</span>
           <div className="section__tools">
             <button
               aria-label="Open folder"
@@ -186,7 +186,7 @@ export function Sidebar(props: SidebarProps) {
         {visibleWorkspaces.length === 0 ? (
           <div className="empty-state" data-testid="empty-state">
             <h2>No folders yet</h2>
-            <p>Open a project folder to start building a workspace and session list.</p>
+            <p>Pi is bundled and ready. Open a project folder to start building a workspace and session list.</p>
             <button
               className="button button--primary"
               type="button"
@@ -196,6 +196,7 @@ export function Sidebar(props: SidebarProps) {
             >
               Open first folder
             </button>
+            <p className="settings-hint">Bundled Pi runtime ready</p>
           </div>
         ) : (
           <DndContext sensors={sensors} collisionDetection={headerCollision} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
@@ -551,6 +552,7 @@ function ThreadSessionRow({
     <div
       className={`session-row ${active ? "session-row--active" : ""}`}
       data-sidebar-indicator={indicatorVariant}
+      data-session-status={thread.session.status}
       data-session-id={thread.session.id}
     >
       <button className="session-row__select" onClick={onSelect} type="button">

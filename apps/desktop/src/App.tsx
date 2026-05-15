@@ -25,6 +25,7 @@ import {
   getDesktopShortcutLabel,
   type DesktopNotificationPermissionStatus,
   type PiDesktopCommand,
+  type RuntimeDiagnostics,
 } from "./ipc";
 import { deriveModelOnboardingState } from "./model-onboarding";
 import { SkillsView } from "./skills-view";
@@ -166,8 +167,10 @@ export default function App() {
   const [newThreadThinkingLevel, setNewThreadThinkingLevel] = useState<string | undefined>();
   const [newThreadComposerError, setNewThreadComposerError] = useState<string | undefined>();
   const [themeMode, setThemeMode] = useState<"system" | "light" | "dark">("system");
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const [notificationPermissionStatus, setNotificationPermissionStatus] =
     useState<DesktopNotificationPermissionStatus>("unknown");
+  const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<RuntimeDiagnostics | undefined>();
   const [notificationPermissionPending, setNotificationPermissionPending] = useState(false);
   const [dockExpandedBySession, setDockExpandedBySession] = useState<Record<string, boolean>>({});
   const [treeModalState, setTreeModalState] = useState<{
@@ -227,6 +230,7 @@ export default function App() {
 
     void piApi.getResolvedTheme().then((theme) => {
       document.documentElement.classList.toggle("dark", theme === "dark");
+      setResolvedTheme(theme);
     });
 
     void piApi.getThemeMode().then((mode) => {
@@ -235,6 +239,7 @@ export default function App() {
 
     const unsub = piApi.onThemeChanged((theme) => {
       document.documentElement.classList.toggle("dark", theme === "dark");
+      setResolvedTheme(theme);
     });
 
     return unsub;
@@ -250,6 +255,13 @@ export default function App() {
       setNotificationPermissionStatus(status);
     });
   }, []);
+
+  useEffect(() => {
+    if (!api?.getRuntimeDiagnostics) {
+      return;
+    }
+    void api.getRuntimeDiagnostics().then(setRuntimeDiagnostics).catch(() => undefined);
+  }, [api, snapshot?.revision]);
 
   const refreshNotificationPermissionStatus = useCallback(() => {
     if (!api?.getNotificationPermissionStatus) {
@@ -1280,6 +1292,7 @@ export default function App() {
       sessionId={selectedSession?.id ?? ""}
       height={terminalHeight}
       isTakeover={isTerminalTakeoverForSelectedThread}
+      resolvedTheme={resolvedTheme}
       onHeightChange={(nextHeight) => {
         setTerminalHeight(nextHeight);
         setTakeoverTerminalSessionKeys((current) => {
@@ -1585,6 +1598,16 @@ export default function App() {
       return;
     }
     void updateSnapshot(api, setSnapshot, () => api.setModelSettingsScopeMode(mode));
+  };
+
+  const handleRevealRuntimeFolder = () => {
+    void api.revealRuntimeFolder();
+  };
+
+  const handleImportExternalRuntimeSettings = () => {
+    void updateSnapshot(api, setSnapshot, () => api.importExternalRuntimeSettings()).then(() => {
+      void api.getRuntimeDiagnostics().then(setRuntimeDiagnostics).catch(() => undefined);
+    });
   };
 
   const handleLoginProvider = (providerId: string) => {
@@ -1905,6 +1928,7 @@ export default function App() {
         <SettingsView
           workspace={settingsWorkspace}
           runtime={settingsSection === "models" ? settingsModelRuntime : settingsRuntime}
+          runtimeDiagnostics={runtimeDiagnostics}
           section={settingsSection}
           notificationPreferences={snapshot.notificationPreferences}
           notificationPermissionStatus={notificationPermissionStatus}
@@ -1923,9 +1947,12 @@ export default function App() {
           onRequestNotificationPermission={handleRequestNotificationPermission}
           onOpenSystemNotificationSettings={handleOpenSystemNotificationSettings}
           onSetScopedModelPatterns={handleSetScopedModelPatterns}
+          onOpenProviders={() => setSettingsSection("providers")}
           onSetThemeMode={handleSetThemeMode}
           onSetThinkingLevel={handleSetThinkingLevel}
           onToggleSkillCommands={handleToggleSkillCommands}
+          onRevealRuntimeFolder={handleRevealRuntimeFolder}
+          onImportExternalRuntimeSettings={handleImportExternalRuntimeSettings}
         />
       </SecondarySurface>
     );
@@ -2248,7 +2275,20 @@ export default function App() {
             <div className="empty-panel">
               <div className="session-header__eyebrow">Workspace</div>
               <h1>Open a folder to start</h1>
-              <p>Add project folders, group sessions under them, and jump between threads from the sidebar.</p>
+              <p>Pi is bundled and ready. Add a project folder, then connect a provider when you are ready to run.</p>
+              <div className="empty-panel__actions">
+                <button
+                  className="button button--primary"
+                  type="button"
+                  onClick={() => void updateSnapshot(api, setSnapshot, () => api.pickWorkspace())}
+                >
+                  Open folder
+                </button>
+                <button className="button button--secondary" type="button" onClick={() => openSettings(undefined, "providers")}>
+                  Provider settings
+                </button>
+              </div>
+              <p className="settings-hint">Bundled Pi runtime ready</p>
             </div>
           </section>
         )}

@@ -26,6 +26,7 @@ export function SettingsProvidersSection({
   const providers = runtime?.providers ?? [];
   const connectedProviders = providers.filter((p) => p.hasAuth);
   const oauthProviders = providers.filter((p) => p.oauthSupported);
+  const setupProviders = recommendedProviders(providers);
   const filteredProviders = filterProviders(providers, providerQuery);
   const apiKeyProvider = apiKeyProviderId ? providers.find((provider) => provider.id === apiKeyProviderId) : undefined;
 
@@ -74,6 +75,24 @@ export function SettingsProvidersSection({
 
   return (
     <>
+      <SettingsGroup title="Setup" description="Connect one provider to make bundled Pi models available.">
+        {setupProviders.length > 0 ? (
+          setupProviders.map((provider) => (
+            <ProviderRow
+              key={provider.id}
+              provider={provider}
+              onLoginProvider={onLoginProvider}
+              onLogoutProvider={onLogoutProvider}
+              onConfigureApiKey={(entry) => setApiKeyProviderId(entry.id)}
+            />
+          ))
+        ) : (
+          <div className="settings-row">
+            <span className="settings-row__description">No desktop-configurable providers were discovered.</span>
+          </div>
+        )}
+      </SettingsGroup>
+
       <SettingsGroup title="Connected" description="Connected providers are used first for picking models.">
         {connectedProviders.length > 0 ? (
           connectedProviders.map((provider) => (
@@ -147,6 +166,26 @@ export function SettingsProvidersSection({
       ) : null}
     </>
   );
+}
+
+function recommendedProviders(
+  providers: readonly RuntimeSnapshot["providers"][number][],
+): readonly RuntimeSnapshot["providers"][number][] {
+  const priority = ["openai", "google", "anthropic", "openrouter", "xai", "mistral"];
+  const configurable = providers.filter((provider) => provider.oauthSupported || provider.apiKeySetupSupported);
+  const byId = new Map(configurable.map((provider) => [provider.id, provider] as const));
+  const recommended = priority.flatMap((id) => {
+    const provider = byId.get(id);
+    return provider ? [provider] : [];
+  });
+  const seen = new Set(recommended.map((provider) => provider.id));
+  return [
+    ...recommended,
+    ...configurable
+      .filter((provider) => !seen.has(provider.id))
+      .sort((left, right) => left.name.localeCompare(right.name))
+      .slice(0, Math.max(0, 4 - recommended.length)),
+  ];
 }
 
 function ProviderApiKeyDialog({

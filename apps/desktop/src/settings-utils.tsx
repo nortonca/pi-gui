@@ -203,19 +203,19 @@ function resolveProviderAction(
     };
   }
 
-  if (provider.oauthSupported && provider.authSource === "none") {
-    return {
-      disabled: false,
-      label: "Login",
-      onClick: () => onLoginProvider(provider.id),
-    };
-  }
-
   if (provider.apiKeySetupSupported && (provider.authSource === "none" || provider.authSource === "auth_file")) {
     return {
       disabled: false,
       label: provider.authSource === "auth_file" ? "Manage" : "Set API key",
       onClick: () => onConfigureApiKey(provider),
+    };
+  }
+
+  if (provider.oauthSupported && provider.authSource === "none") {
+    return {
+      disabled: false,
+      label: "Login",
+      onClick: () => onLoginProvider(provider.id),
     };
   }
 

@@ -19,8 +19,8 @@
 
 :root.dark {
   --hljs-keyword: #ff7b72;
-  --hljs-built-in: #79c0ff;
-  --hljs-type: #79c0ff;
+  --hljs-built-in: #ffa657;
+  --hljs-type: #ffa657;
   --hljs-string: #a5d6ff;
   --hljs-number: #79c0ff;
   --hljs-literal: #79c0ff;

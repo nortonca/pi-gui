@@ -72,6 +72,7 @@ try {
   verifyRequiredPackages(extractedDir);
   await verifyPackagedPiRuntime(extractedDir);
   await verifyPackagedRuntimeImports(extractedDir);
+  await verifyPackagedRuntimeBootstrap(extractedDir);
   await verifyNativeNodePty(asarPath);
 } finally {
   rmSync(extractedDir, { recursive: true, force: true });
@@ -133,6 +134,16 @@ async function verifyPackagedRuntimeImports(extractedDir) {
   for (const modulePath of packagedRuntimeImportChecks) {
     const runtimeEntry = path.join(extractedDir, "node_modules", ...modulePath);
     await import(pathToFileURL(runtimeEntry).href);
+  }
+}
+
+async function verifyPackagedRuntimeBootstrap(extractedDir) {
+  const mainEntry = path.join(extractedDir, "out", "main", "main.js");
+  const mainSource = readFileSync(mainEntry, "utf8");
+  for (const marker of ["PI_APP_AGENT_DIR", "PI_CODING_AGENT_DIR", "runtime-state.json", "auth.json", "settings.json"]) {
+    if (!mainSource.includes(marker)) {
+      throw new Error(`Packaged app main bundle is missing runtime bootstrap marker: ${marker}`);
+    }
   }
 }
 

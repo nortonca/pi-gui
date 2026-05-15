@@ -1,6 +1,6 @@
 import type { RuntimeSettingsSnapshot, RuntimeSnapshot } from "@pi-gui/session-driver/runtime-types";
 import type { ModelSettingsScopeMode, NotificationPreferences, WorkspaceRecord } from "./desktop-state";
-import type { DesktopNotificationPermissionStatus } from "./ipc";
+import type { DesktopNotificationPermissionStatus, RuntimeDiagnostics } from "./ipc";
 import { SettingsAppearanceSection } from "./settings-appearance-section";
 import { SettingsGeneralSection } from "./settings-general-section";
 import { SettingsModelsSection } from "./settings-models-section";
@@ -13,6 +13,7 @@ export type { SettingsSection } from "./settings-utils";
 interface SettingsViewProps {
   readonly workspace?: WorkspaceRecord;
   readonly runtime?: RuntimeSnapshot;
+  readonly runtimeDiagnostics?: RuntimeDiagnostics;
   readonly section: SettingsSection;
   readonly notificationPreferences: NotificationPreferences;
   readonly notificationPermissionStatus: DesktopNotificationPermissionStatus;
@@ -25,6 +26,7 @@ interface SettingsViewProps {
   readonly onSetThinkingLevel: (thinkingLevel: RuntimeSettingsSnapshot["defaultThinkingLevel"]) => void;
   readonly onToggleSkillCommands: (enabled: boolean) => void;
   readonly onSetScopedModelPatterns: (patterns: readonly string[]) => void;
+  readonly onOpenProviders: () => void;
   readonly onLoginProvider: (providerId: string) => void;
   readonly onLogoutProvider: (providerId: string) => void;
   readonly onSetProviderApiKey: (providerId: string, apiKey: string) => Promise<string | undefined>;
@@ -34,11 +36,14 @@ interface SettingsViewProps {
   readonly onRequestNotificationPermission: () => void;
   readonly onOpenSystemNotificationSettings: () => void;
   readonly onSetThemeMode: (mode: "system" | "light" | "dark") => void;
+  readonly onRevealRuntimeFolder: () => void;
+  readonly onImportExternalRuntimeSettings: () => void;
 }
 
 export function SettingsView({
   workspace,
   runtime,
+  runtimeDiagnostics,
   section,
   notificationPreferences,
   notificationPermissionStatus,
@@ -51,6 +56,7 @@ export function SettingsView({
   onSetThinkingLevel,
   onToggleSkillCommands,
   onSetScopedModelPatterns,
+  onOpenProviders,
   onLoginProvider,
   onLogoutProvider,
   onSetProviderApiKey,
@@ -60,6 +66,8 @@ export function SettingsView({
   onRequestNotificationPermission,
   onOpenSystemNotificationSettings,
   onSetThemeMode,
+  onRevealRuntimeFolder,
+  onImportExternalRuntimeSettings,
 }: SettingsViewProps) {
   if (!workspace && section !== "general" && section !== "notifications" && section !== "appearance") {
     return (
@@ -97,11 +105,14 @@ export function SettingsView({
           {section === "general" ? (
             <SettingsGeneralSection
               runtime={runtime}
+              runtimeDiagnostics={runtimeDiagnostics}
               modelSettingsScopeMode={modelSettingsScopeMode}
               integratedTerminalShell={integratedTerminalShell}
               onSetModelSettingsScopeMode={onSetModelSettingsScopeMode}
               onSetIntegratedTerminalShell={onSetIntegratedTerminalShell}
               onToggleSkillCommands={onToggleSkillCommands}
+              onRevealRuntimeFolder={onRevealRuntimeFolder}
+              onImportExternalRuntimeSettings={onImportExternalRuntimeSettings}
             />
           ) : null}
 
@@ -121,6 +132,7 @@ export function SettingsView({
               onSetDefaultModel={onSetDefaultModel}
               onSetScopedModelPatterns={onSetScopedModelPatterns}
               onSetThinkingLevel={onSetThinkingLevel}
+              onOpenProviders={onOpenProviders}
             />
           ) : null}
 

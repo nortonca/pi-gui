@@ -4,6 +4,7 @@ import {
   desktopIpc,
   type DesktopNotificationPermissionStatus,
   type PiDesktopCommand,
+  type RuntimeDiagnostics,
   type TerminalDataEvent,
   type TerminalErrorEvent,
   type TerminalExitEvent,
@@ -125,6 +126,12 @@ contextBridge.exposeInMainWorld("piApp", {
     ipcRenderer.invoke(desktopIpc.reorderWorkspaces, workspaceOrder) as Promise<DesktopAppState>,
   openWorkspaceInFinder: (workspaceId: string) =>
     ipcRenderer.invoke(desktopIpc.openWorkspaceInFinder, workspaceId) as Promise<void>,
+  getRuntimeDiagnostics: () =>
+    ipcRenderer.invoke(desktopIpc.getRuntimeDiagnostics) as Promise<RuntimeDiagnostics>,
+  revealRuntimeFolder: () =>
+    ipcRenderer.invoke(desktopIpc.revealRuntimeFolder) as Promise<void>,
+  importExternalRuntimeSettings: () =>
+    ipcRenderer.invoke(desktopIpc.importExternalRuntimeSettings) as Promise<DesktopAppState>,
   createWorktree: (input: CreateWorktreeInput) =>
     ipcRenderer.invoke(desktopIpc.createWorktree, input) as Promise<DesktopAppState>,
   removeWorktree: (input: RemoveWorktreeInput) =>

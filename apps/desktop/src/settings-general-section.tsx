@@ -1,24 +1,31 @@
 import { useEffect, useState } from "react";
 import type { RuntimeSnapshot } from "@pi-gui/session-driver/runtime-types";
 import type { ModelSettingsScopeMode } from "./desktop-state";
+import type { RuntimeDiagnostics } from "./ipc";
 import { SettingsGroup, SettingsInfoRow, SettingsRow } from "./settings-utils";
 
 interface SettingsGeneralSectionProps {
   readonly runtime?: RuntimeSnapshot;
+  readonly runtimeDiagnostics?: RuntimeDiagnostics;
   readonly modelSettingsScopeMode: ModelSettingsScopeMode;
   readonly integratedTerminalShell: string;
   readonly onSetModelSettingsScopeMode: (mode: ModelSettingsScopeMode) => void;
   readonly onSetIntegratedTerminalShell: (shellPath: string) => void;
   readonly onToggleSkillCommands: (enabled: boolean) => void;
+  readonly onRevealRuntimeFolder: () => void;
+  readonly onImportExternalRuntimeSettings: () => void;
 }
 
 export function SettingsGeneralSection({
   runtime,
+  runtimeDiagnostics,
   modelSettingsScopeMode,
   integratedTerminalShell,
   onSetModelSettingsScopeMode,
   onSetIntegratedTerminalShell,
   onToggleSkillCommands,
+  onRevealRuntimeFolder,
+  onImportExternalRuntimeSettings,
 }: SettingsGeneralSectionProps) {
   const connectedCount = runtime?.providers.filter((p) => p.hasAuth).length ?? 0;
   const [terminalShellDraft, setTerminalShellDraft] = useState(integratedTerminalShell);
@@ -85,6 +92,36 @@ export function SettingsGeneralSection({
               }
             }}
           />
+        </SettingsRow>
+      </SettingsGroup>
+
+      <SettingsGroup title="Bundled runtime" description="pi-gui owns this Pi runtime state inside app data.">
+        <SettingsInfoRow label="Runtime directory" value={runtimeDiagnostics?.runtimeDir ?? "Loading"} />
+        <SettingsInfoRow label="Pi runtime version" value={runtimeDiagnostics?.piRuntimeVersion ?? "Loading"} />
+        <SettingsInfoRow label="Auth file" value={runtimeDiagnostics?.authFile ?? "Loading"} />
+        <SettingsInfoRow label="Settings file" value={runtimeDiagnostics?.settingsFile ?? "Loading"} />
+        <SettingsInfoRow label="Session directory" value={runtimeDiagnostics?.sessionDir ?? "Loading"} />
+        <SettingsRow title="Runtime folder" description="Reveal the app-owned runtime files in Finder.">
+          <button className="button button--secondary" type="button" onClick={onRevealRuntimeFolder}>
+            Reveal
+          </button>
+        </SettingsRow>
+        <SettingsRow
+          title="Import Pi CLI settings"
+          description={
+            runtimeDiagnostics?.importCandidateAvailable
+              ? `Copy auth.json, settings.json, and models.json from ${runtimeDiagnostics.importCandidatePath}.`
+              : "No standalone Pi CLI settings folder was found."
+          }
+        >
+          <button
+            className="button button--secondary"
+            disabled={!runtimeDiagnostics?.importCandidateAvailable}
+            type="button"
+            onClick={onImportExternalRuntimeSettings}
+          >
+            Import
+          </button>
         </SettingsRow>
       </SettingsGroup>
 

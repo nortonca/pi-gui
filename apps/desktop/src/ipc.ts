@@ -41,6 +41,9 @@ export const desktopIpc = {
   removeWorkspace: "pi-gui:remove-workspace",
   reorderWorkspaces: "pi-gui:reorder-workspaces",
   openWorkspaceInFinder: "pi-gui:open-workspace-in-finder",
+  getRuntimeDiagnostics: "pi-gui:get-runtime-diagnostics",
+  revealRuntimeFolder: "pi-gui:reveal-runtime-folder",
+  importExternalRuntimeSettings: "pi-gui:import-external-runtime-settings",
   createWorktree: "pi-gui:create-worktree",
   removeWorktree: "pi-gui:remove-worktree",
   openSkillInFinder: "pi-gui:open-skill-in-finder",
@@ -129,6 +132,16 @@ export type PiDesktopCommand = (typeof desktopCommands)[keyof typeof desktopComm
 export interface TerminalSize {
   readonly cols: number;
   readonly rows: number;
+}
+
+export interface RuntimeDiagnostics {
+  readonly runtimeDir: string;
+  readonly piRuntimeVersion: string;
+  readonly authFile: "present" | "missing";
+  readonly settingsFile: "present" | "missing";
+  readonly sessionDir: "present" | "missing";
+  readonly importCandidatePath?: string;
+  readonly importCandidateAvailable: boolean;
 }
 
 export type TerminalSessionStatus = "running" | "exited" | "error";
@@ -225,6 +238,9 @@ export interface PiDesktopApi {
   removeWorkspace(workspaceId: string): Promise<DesktopAppState>;
   reorderWorkspaces(workspaceOrder: readonly string[]): Promise<DesktopAppState>;
   openWorkspaceInFinder(workspaceId: string): Promise<void>;
+  getRuntimeDiagnostics(): Promise<RuntimeDiagnostics>;
+  revealRuntimeFolder(): Promise<void>;
+  importExternalRuntimeSettings(): Promise<DesktopAppState>;
   createWorktree(input: CreateWorktreeInput): Promise<DesktopAppState>;
   removeWorktree(input: RemoveWorktreeInput): Promise<DesktopAppState>;
   openSkillInFinder(workspaceId: string, filePath: string): Promise<void>;

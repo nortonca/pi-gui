@@ -142,6 +142,7 @@ export function ComposerSurface({
   return (
     <div
       className={`composer__surface ${isDragActive ? "composer__surface--drag-active" : ""}`}
+      data-drag-active={isDragActive ? "true" : "false"}
       data-testid={`${textareaTestId}-surface`}
       onPaste={onComposerPaste}
       onDragEnter={handleDragEnter}
@@ -149,6 +150,7 @@ export function ComposerSurface({
       onDrop={handleDrop}
       onDragOver={handleDragOver}
     >
+      <div className="composer__command-label" aria-hidden="true">[command]</div>
       {isDragActive ? (
         <div className="composer__drop-indicator" data-testid="composer-drop-indicator">
           Drop images or files to attach

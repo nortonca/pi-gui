@@ -67,6 +67,7 @@ export function Topbar(props: TopbarProps) {
   return (
     <header className="topbar" data-testid="topbar" onDoubleClick={handleDoubleClick}>
       <div className="topbar__title">
+        <span className="topbar__label">[workspace]</span>
         <span className="topbar__workspace">
           {rootWorkspace ? rootWorkspace.name : "Open a folder to begin"}
         </span>
@@ -132,7 +133,8 @@ export function Topbar(props: TopbarProps) {
         ) : null}
       </div>
 
-      <div className="topbar__actions">
+      <div className="topbar__actions" aria-label="[status] controls">
+        <span className="topbar__status-label">[status]</span>
         <div className="shortcut-tooltip-wrap topbar__tooltip-wrap">
           <button
             aria-label="Toggle terminal"
